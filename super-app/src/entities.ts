@@ -109,6 +109,26 @@ export const ENTITIES: Record<string, Entity> = {
     orderBy: "start",
     searchable: ["title", "confirmation", "notes"],
   },
+  shopping: {
+    table: "shopping",
+    label: "Compra",
+    desc: "Something to buy: groceries, home, pharmacy, gifts, clothes or a wishlist item.",
+    fields: {
+      item: { type: "text", required: true, desc: "What to buy" },
+      qty: { type: "text", desc: "Quantity, e.g. 2 or 1 kg" },
+      list: { type: "text", desc: "mercado, casa, farmácia, presente, roupa, desejo, outros" },
+      store: { type: "text", desc: "Where to buy" },
+      price: { type: "number", desc: "Expected price, dot as decimal separator" },
+      currency: { type: "text", desc: "BRL (default), USD, EUR..." },
+      link: { type: "text", desc: "Product URL" },
+      for_whom: { type: "text", desc: "Who it is for (gifts)" },
+      needed_by: { type: "date", desc: "By when, YYYY-MM-DD" },
+      bought: { type: "bool", desc: "1 when bought" },
+      notes: { type: "text", desc: "Details: size, color, brand" },
+    },
+    orderBy: "bought, needed_by IS NULL, needed_by, created_at DESC",
+    searchable: ["item", "list", "store", "for_whom", "notes"],
+  },
 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/;

@@ -68,11 +68,13 @@ function help(origin: string): string {
     `  ${origin}/api/add/person?key=SUA_CHAVE&name=Ana&birthday=03-12`,
     `  ${origin}/api/add/event?key=SUA_CHAVE&title=Jantar%20Fasano&start=2026-12-20T20:30&location=Fasano`,
     `  ${origin}/api/add/topic?key=SUA_CHAVE&text=Falar%20do%20aluguel&person=Pai`,
+    `  ${origin}/api/add/shopping?key=SUA_CHAVE&item=Azeite&list=mercado&qty=2`,
     "",
     "Ler:",
     `  Resumo da semana: ${origin}/api/summary?key=SUA_CHAVE`,
     `  Listar/buscar: ${origin}/api/expense?key=SUA_CHAVE&from=2026-12-01&q=uber`,
     `  Alterar: ${origin}/api/update/topic/7?key=SUA_CHAVE&done=1`,
+    `  Marcar compra como comprada: ${origin}/api/update/shopping/3?key=SUA_CHAVE&bought=1`,
   );
   return lines.join("\n");
 }

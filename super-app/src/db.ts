@@ -139,7 +139,10 @@ export async function summary(db: D1Database, days = 7) {
       .bind(t)
       .all(),
   ]);
-  const recentExpenses = await list(db, "expense", { from: addDays(t, -6), limit: 20 });
+  const [recentExpenses, shopping] = await Promise.all([
+    list(db, "expense", { from: addDays(t, -6), limit: 20 }),
+    list(db, "shopping", { filters: { bought: 0 }, limit: 50 }),
+  ]);
   return {
     today: t,
     events,
@@ -147,5 +150,6 @@ export async function summary(db: D1Database, days = 7) {
     topics,
     expenses: { month: monthExpenses.results, recent: recentExpenses },
     trips: trips.results,
+    shopping,
   };
 }

@@ -54,7 +54,7 @@ function buildTools(): Tool[] {
     },
     {
       name: "update",
-      description: "Change fields of an existing item by id. Use done=1 to close a topic.",
+      description: "Change fields of an existing item by id. Use done=1 to close a topic, bought=1 to tick a shopping item.",
       inputSchema: {
         type: "object",
         properties: {
@@ -103,7 +103,7 @@ async function handleOne(msg: RpcMsg, d1: D1Database, source: string) {
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "vizionapp", version: "0.1.0" },
         instructions:
-          "The owner's personal life database (calendar, birthdays, topics to talk about, expenses, trips). Dates are São Paulo local time. Amounts default to BRL. Add items when asked; use summary for overviews.",
+          "The owner's personal life database (calendar, birthdays, topics to talk about, expenses, trips, shopping list). Dates are São Paulo local time. Amounts default to BRL. Add items when asked; use summary for overviews.",
       });
     }
     case "ping":
