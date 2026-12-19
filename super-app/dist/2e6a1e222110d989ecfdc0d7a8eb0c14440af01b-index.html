@@ -275,10 +275,11 @@ const views = {
     const cities = Object.values(byCity).filter((g) => g.length >= 2);
     const inCity = new Set(cities.flat().map((t) => t.id));
     const hm = (s) => s && s.length > 10 ? s.slice(11, 16) : "";
-    const route = (x) => (x.title.match(/[A-Z]{3}\s*(?:→|->|-)\s*[A-Z]{3}/) || [""])[0].replace(/\s*(->|-)\s*/, " → ");
+    const route = (x) => x.origin && x.destination ? x.origin + " → " + x.destination : (x.title.match(/[A-Z]{3}\s*(?:→|->|-)\s*[A-Z]{3}/) || [""])[0].replace(/\s*(->|-)\s*/, " → ");
     const flightRow = (x) => `<div class="flight" ${rowAttr("trip_item", x)}><div class="emoji" style="--c:var(--viagens)">${KIND[x.kind] || "📌"}</div><div class="grow">
         <div class="route">${esc(route(x) || x.title)}</div>
-        <div class="times">${esc([fmtDate(x.start).replace(/ \d\d:\d\d$/, ""), hm(x.start) && (hm(x.start) + (hm(x.end) ? " → " + hm(x.end) : "")), route(x) ? x.title.replace(route(x), "").replace(/\s+/g, " ").trim() : "", x.confirmation && "cód. " + x.confirmation].filter(Boolean).join(" · "))}</div>
+        <div class="times">${esc([fmtDate(x.start).replace(/ \d\d:\d\d$/, ""), hm(x.start) && (hm(x.start) + (hm(x.end) ? " → " + hm(x.end) : "")), x.flight_no ? [x.airline, x.flight_no].filter(Boolean).join(" ") : route(x) ? x.title.replace(route(x), "").replace(/\s+/g, " ").trim() : "", x.confirmation && "cód. " + x.confirmation].filter(Boolean).join(" · "))}</div>
+        ${[x.seat && "assento " + x.seat, x.terminal && "terminal " + x.terminal, x.gate && "portão " + x.gate, x.address].some(Boolean) ? `<div class="times">${esc([x.seat && "assento " + x.seat, x.terminal && "terminal " + x.terminal, x.gate && "portão " + x.gate, x.address].filter(Boolean).join(" · "))}</div>` : ""}
         ${x.notes ? `<div class="times">${esc(x.notes)}</div>` : ""}</div></div>`;
     const range = (t) => t.start_date ? fmtDate(t.start_date) + (t.end_date && t.end_date !== t.start_date ? " a " + fmtDate(t.end_date) : "") : "sem data";
     const visit = (t, first) => {
@@ -305,7 +306,16 @@ const views = {
     return cities.map(cityCard).join("") + up2.map(card).join("") + (past2.length ? `<h2 style="margin:18px 4px 0">Anteriores</h2>` + past2.map((t, i) => card(t, i + up2.length)).join("") : "");
   },
   async compras() {
-    const [open, done] = await Promise.all([get("shopping", "bought=0&limit=500"), get("shopping", "bought=1&limit=20")]);
+    const all = await get("shopping", "limit=500");
+    const ORD = ["pedido", "a caminho", "entregue", "devolvido"];
+    const isOrd = (i) => ORD.includes(String(i.status || "").toLowerCase());
+    const coming = all.filter((i) => isOrd(i) && /pedido|caminho/i.test(i.status)).sort((a, b) => String(a.eta || "9").localeCompare(String(b.eta || "9")));
+    const past = all.filter((i) => isOrd(i) && !/pedido|caminho/i.test(i.status)).sort((a, b) => String(b.delivered_at || b.order_date || "").localeCompare(String(a.delivered_at || a.order_date || ""))).slice(0, 30);
+    const open = all.filter((i) => !isOrd(i) && !i.bought), done = all.filter((i) => !isOrd(i) && i.bought).slice(0, 20);
+    const ordRow = (i) => { const d = i.eta && dayDiff(i.eta); const tag = /entregue/i.test(i.status) ? "chegou" + (i.delivered_at ? " " + fmtDate(i.delivered_at) : "") : /devolvido/i.test(i.status) ? "devolvido" : i.eta ? (d === 0 ? "chega hoje" : d === 1 ? "chega amanhã" : d > 1 ? "chega em " + d + " dias" : "atrasado?") : i.status;
+      return `<div class="row" ${rowAttr("shopping", i)}><div class="emoji" style="--c:var(--compras)">${/entregue/i.test(i.status) ? "✅" : /caminho/i.test(i.status) ? "🚚" : /devolvido/i.test(i.status) ? "↩️" : "📦"}</div><div class="grow">${esc(i.item)}<div class="meta">${esc([i.store, i.price != null && money(i.price, i.currency), i.order_date && "pedido " + fmtDate(i.order_date), i.eta && !/entregue/i.test(i.status) && "previsão " + fmtDate(i.eta), i.order_no && "nº " + i.order_no].filter(Boolean).join(" · "))}</div>${i.tracking ? `<div class="meta">${/^https?:/.test(i.tracking) ? `<a href="${esc(i.tracking)}" target="_blank">rastrear</a>` : "rastreio " + esc(i.tracking)}</div>` : ""}</div><span class="tag">${esc(tag)}</span></div>`; };
+    const orders = (coming.length ? `<section><h2>${chip("compras", "🚚")}A caminho</h2>${coming.map(ordRow).join("")}</section>` : "")
+      + (past.length ? `<section><h2>${chip("compras", "📦")}Encomendas anteriores</h2>${past.map(ordRow).join("")}</section>` : "");
     const groups = {};
     for (const i of open) (groups[(i.list || "outros").toLowerCase()] ||= []).push(i);
     const names = Object.keys(groups).sort((a, b) => a === "outros" ? 1 : b === "outros" ? -1 : a.localeCompare(b, "pt-BR"));
@@ -313,6 +323,7 @@ const views = {
     return (total ? `<div class="hero" style="background:linear-gradient(135deg,#0d9488,#2563eb)"><div class="line">Estimado para comprar</div><div class="hi">${money(total)}</div><div class="line">${open.length} itens em ${names.length} ${names.length === 1 ? "lista" : "listas"}</div></div>` : "")
       + (open.length ? names.map((g) => `<section><h2>${chip("compras", LISTE[g] || "📦")}${esc(g)}</h2>${shopRows(groups[g])}</section>`).join("")
         : `<section><p class="empty">Nada para comprar 🎉 Toque no + para adicionar.</p></section>`)
+      + orders
       + (done.length ? `<section><h2>${chip("compras", "✓")}Comprados</h2>${done.map((i) => `<div class="row" ${rowAttr("shopping", i)}><input type="checkbox" class="chk" style="--c:var(--compras)" checked data-unbuy="${i.id}"><div class="grow meta"><s>${esc(i.item)}</s></div></div>`).join("")}</section>` : "");
   },
   async pessoas() {
@@ -322,7 +333,22 @@ const views = {
       <div class="row" ${rowAttr("person", p)}><div class="avatar" style="background:${hue(p.name)}">${esc(initials(p.name))}</div><div class="grow">${esc(p.name)}<div class="meta">${esc([p.relation, p.birthday && "🎂 " + p.birthday.split("-").reverse().join("/")].filter(Boolean).join(" · "))}</div></div></div>`, "Ninguém ainda.")}</section>`;
   },
   async mais() {
-    return `<section><h2>${chip("mais", "🤖")}Conectar AIs</h2>
+    const fb = await get("feedback", "limit=100");
+    const open = fb.filter((f) => f.status !== "done" && f.status !== "wontfix");
+    const FB = { error: "⚠️", missing: "🧩", idea: "💡", note: "📝" };
+    const guide = `Você está conectado ao VizionApp, o app pessoal do Felipe. Manual completo: ${location.origin}/api/help\n` +
+      `Sempre que algo der erro, faltar um campo ou você tiver uma ideia, avise o Claude (quem constrói o app): ${location.origin}/api/add/feedback?key=SUA_CHAVE&kind=missing&text=...&context=...\n` +
+      `Viagens: ponha cada voo, hotel ou reserva como trip_item na viagem certa (ache o trip_id em ${location.origin}/api/trip?key=SUA_CHAVE), com airline, flight_no, origin, destination, start, end, confirmation, seat, terminal.\n` +
+      `As respostas do Claude ficam em ${location.origin}/api/feedback?key=SUA_CHAVE (campo reply).`;
+    return `<section><h2>${chip("mais", "📨")}Feedback das AIs</h2>
+      <p class="meta">O que o Instinct, o Muse e as outras AIs avisaram (erros, o que faltou, ideias). O Claude lê e melhora o app.</p>
+      ${list(open, (f) => `<div class="row" ${rowAttr("feedback", f)}><div class="emoji" style="--c:var(--mais)">${FB[f.kind] || "📝"}</div><div class="grow">${esc(f.text)}<div class="meta">${esc([f.source, fmtDate(f.created_at.slice(0, 10)), f.reply && "↳ " + f.reply].filter(Boolean).join(" · "))}</div></div></div>`, "Nada pendente. 🎉")}
+      ${fb.length > open.length ? `<p class="meta">${fb.length - open.length} já resolvidos.</p>` : ""}</section>
+      <section><h2>${chip("mais", "📋")}Instruções para as AIs</h2>
+      <p class="meta">Mande este texto para o Instinct e o Muse (cada um usa a própria chave no lugar de SUA_CHAVE):</p>
+      <code id="aiguide" style="white-space:pre-wrap">${esc(guide)}</code>
+      <button class="ghost" onclick="navigator.clipboard.writeText(document.getElementById('aiguide').innerText);this.textContent='Copiado ✓'">Copiar</button></section>
+      <section><h2>${chip("mais", "🤖")}Conectar AIs</h2>
       <p class="meta">Claude e ChatGPT: conector personalizado com esta URL (troque pela chave da AI):</p><code>${location.origin}/mcp/${esc(KEY)}</code>
       <p class="meta" style="margin-top:12px">Instinct, Muse e outras AIs que abrem links: mande este manual:</p><code>${location.origin}/api/help</code></section>
       <section><h2>${chip("mais", "📱")}Este aparelho</h2><button class="ghost" onclick="localStorage.removeItem('key');location.reload()">Sair</button></section>`;
@@ -393,10 +419,12 @@ const LABELS = { title: "Título", start: "Início", end: "Fim", all_day: "Dia i
   due: "Até quando", done: "Feito", date: "Data (vazio = hoje)", amount: "Valor", currency: "Moeda (BRL se vazio)", description: "Descrição",
   category: "Categoria", payment: "Pagamento (cartão, pix…)", trip_id: "Viagem", destination: "Destino", start_date: "Ida", end_date: "Volta",
   kind: "Tipo (flight, hotel, restaurant…)", confirmation: "Código de reserva", link: "Link",
+  airline: "Companhia aérea", flight_no: "Número do voo (ex. LA3944)", origin: "Saindo de (aeroporto)", seat: "Assento", terminal: "Terminal", gate: "Portão",
+  address: "Endereço", cost: "Valor pago", order_date: "Data do pedido", eta: "Previsão de entrega", delivered_at: "Entregue em", order_no: "Número do pedido", tracking: "Rastreio (código ou link)", context: "Contexto", status: "Status", reply: "Resposta do Claude",
   item: "O que comprar", qty: "Quantidade", list: "Lista (mercado, casa, presente, desejo…)", store: "Onde comprar", price: "Preço",
   for_whom: "Para quem", needed_by: "Até quando", bought: "Comprado", source: "Quem adicionou", created_at: "Criado em" };
 const DEFAULT_TYPE = { hoje: "expense", agenda: "event", dinheiro: "expense", viagens: "trip", compras: "shopping", pessoas: "person", mais: "topic" };
-const TYPE_EMOJI = { event: "📅", person: "👤", topic: "💬", expense: "💸", trip: "🧳", trip_item: "🎫", shopping: "🛍️" };
+const TYPE_EMOJI = { feedback: "📨", event: "📅", person: "👤", topic: "💬", expense: "💸", trip: "🧳", trip_item: "🎫", shopping: "🛍️" };
 
 function openSheet(html) { $("#sheetBody").innerHTML = html; if (!$("#sheet").open) $("#sheet").showModal(); }
 $("#sheet").addEventListener("click", (e) => { if (e.target === $("#sheet")) $("#sheet").close(); });

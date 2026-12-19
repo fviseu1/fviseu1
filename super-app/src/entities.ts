@@ -17,6 +17,8 @@ export interface Entity {
   orderBy: string;
   searchable: string[];
   defaults?: Record<string, unknown>;
+  /** Other names the AIs tend to use for a field: alias -> field. */
+  aliases?: Record<string, string>;
 }
 
 export const ENTITIES: Record<string, Entity> = {
@@ -99,20 +101,48 @@ export const ENTITIES: Record<string, Entity> = {
     fields: {
       trip_id: { type: "id", required: true, desc: "Trip id (list trips to find it)" },
       kind: { type: "text", required: true, desc: "flight, hotel, restaurant, car, activity, document, other" },
-      title: { type: "text", required: true, desc: "E.g. LATAM GRU-CDG LA8084" },
-      start: { type: "date", desc: "YYYY-MM-DD or YYYY-MM-DDTHH:MM" },
-      end: { type: "date", desc: "Same format" },
-      confirmation: { type: "text", desc: "Booking code" },
-      link: { type: "text", desc: "URL" },
-      notes: { type: "text", desc: "Details" },
+      title: { type: "text", required: true, desc: "E.g. LA 3944 CGH → SDU" },
+      start: { type: "date", desc: "Departure / check-in: YYYY-MM-DDTHH:MM local time" },
+      end: { type: "date", desc: "Arrival / check-out, same format" },
+      confirmation: { type: "text", desc: "Booking code (localizador), e.g. MBOWSA" },
+      airline: { type: "text", desc: "Flight: airline, e.g. LATAM, GOL, Azul, Delta" },
+      flight_no: { type: "text", desc: "Flight: number, e.g. LA3944" },
+      origin: { type: "text", desc: "Flight: departure airport code, e.g. CGH" },
+      destination: { type: "text", desc: "Flight: arrival airport code, e.g. SDU" },
+      seat: { type: "text", desc: "Seat(s), e.g. 4B" },
+      terminal: { type: "text", desc: "Departure terminal" },
+      gate: { type: "text", desc: "Gate" },
+      address: { type: "text", desc: "Hotel, restaurant or car pickup address" },
+      cost: { type: "number", desc: "Price paid, dot as decimal separator" },
+      currency: { type: "text", desc: "BRL (default), USD, EUR..." },
+      link: { type: "text", desc: "URL (booking, check-in)" },
+      notes: { type: "text", desc: "Other details: baggage, class, passengers" },
     },
     orderBy: "start",
-    searchable: ["title", "confirmation", "notes"],
+    searchable: ["title", "confirmation", "flight_no", "notes"],
+    aliases: { code: "confirmation", booking: "confirmation", localizador: "confirmation", pnr: "confirmation",
+      flight: "flight_no", number: "flight_no", from: "origin", to: "destination", price: "cost", amount: "cost",
+      departure: "start", arrival: "end", check_in: "start", check_out: "end", type: "kind" },
+  },
+  feedback: {
+    table: "feedback",
+    label: "Feedback",
+    desc: "Tell Claude (the app's builder) what went wrong, what field or feature is missing, or an idea. Claude reads these and improves the app.",
+    fields: {
+      kind: { type: "text", desc: "error, missing, idea, note" },
+      text: { type: "text", required: true, desc: "What happened or what you need, in plain words" },
+      context: { type: "text", desc: "What you tried: the link or tool and the data (never a key)" },
+      status: { type: "text", desc: "open, done, wontfix (Claude sets it)" },
+      reply: { type: "text", desc: "Claude's answer: what was fixed or how to do it" },
+    },
+    orderBy: "status = 'open' DESC, created_at DESC",
+    searchable: ["text", "context", "reply"],
+    aliases: { message: "text", error: "text", details: "context" },
   },
   shopping: {
     table: "shopping",
     label: "Compra",
-    desc: "Something to buy: groceries, home, pharmacy, gifts, clothes or a wishlist item.",
+    desc: "Something to buy (groceries, gifts, wishlist) or an online order: set status pedido / a caminho / entregue with order_date, eta, price, store, link, order_no, tracking.",
     fields: {
       item: { type: "text", required: true, desc: "What to buy" },
       qty: { type: "text", desc: "Quantity, e.g. 2 or 1 kg" },
@@ -124,10 +154,18 @@ export const ENTITIES: Record<string, Entity> = {
       for_whom: { type: "text", desc: "Who it is for (gifts)" },
       needed_by: { type: "date", desc: "By when, YYYY-MM-DD" },
       bought: { type: "bool", desc: "1 when bought" },
+      status: { type: "text", desc: "Order state: quero (wish), pedido (ordered), a caminho (shipped), entregue (delivered), devolvido" },
+      order_date: { type: "date", desc: "When it was ordered, YYYY-MM-DD" },
+      eta: { type: "date", desc: "Expected delivery, YYYY-MM-DD" },
+      delivered_at: { type: "date", desc: "When it arrived, YYYY-MM-DD" },
+      order_no: { type: "text", desc: "Order number on the site" },
+      tracking: { type: "text", desc: "Tracking code or tracking URL" },
       notes: { type: "text", desc: "Details: size, color, brand" },
     },
     orderBy: "bought, needed_by IS NULL, needed_by, created_at DESC",
-    searchable: ["item", "list", "store", "for_whom", "notes"],
+    searchable: ["item", "list", "store", "for_whom", "order_no", "notes"],
+    aliases: { site: "store", loja: "store", url: "link", cost: "price", amount: "price", valor: "price",
+      delivery: "eta", previsao: "eta", entrega: "eta", pedido: "order_no", order: "order_no", rastreio: "tracking" },
   },
 };
 
@@ -144,6 +182,8 @@ export function clean(
   partial = false,
 ): Record<string, string | number | null> {
   const out: Record<string, string | number | null> = {};
+  for (const [alias, field] of Object.entries(entity.aliases ?? {}))
+    if (input[alias] !== undefined && input[field] === undefined) input = { ...input, [field]: input[alias] };
   for (const [name, f] of Object.entries(entity.fields)) {
     let v = input[name];
     if (v === undefined || v === "") {
@@ -182,4 +222,9 @@ export function clean(
   }
   if (!partial && entity.table === "expenses" && out.date == null) out.date = today();
   return out;
+}
+
+/** Input keys that are neither fields nor aliases (they get dropped). */
+export function unknownKeys(entity: Entity, input: Record<string, unknown>): string[] {
+  return Object.keys(input).filter((k) => k !== "key" && !(k in entity.fields) && !(k in (entity.aliases ?? {})));
 }

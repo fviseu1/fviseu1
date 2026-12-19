@@ -120,7 +120,8 @@ async function handleOne(msg: RpcMsg, d1: D1Database, source: string) {
         const out = await tool.run(d1, msg.params?.arguments ?? {}, source);
         return ok({ content: [{ type: "text", text: JSON.stringify(out) }] });
       } catch (e) {
-        return ok({ content: [{ type: "text", text: `Erro: ${(e as Error).message}` }], isError: true });
+        await db.logFeedback(d1, source, "error", (e as Error).message, `MCP ${tool.name} ${JSON.stringify(msg.params?.arguments ?? {})}`);
+        return ok({ content: [{ type: "text", text: `Erro: ${(e as Error).message}. (Registrado para o Claude corrigir; se faltar algo, use add_feedback.)` }], isError: true });
       }
     }
     default:

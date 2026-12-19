@@ -1,4 +1,4 @@
-import { ENTITIES, Entity, clean, today } from "./entities";
+import { ENTITIES, Entity, clean, today, unknownKeys } from "./entities";
 
 export type Row = Record<string, unknown>;
 
@@ -18,6 +18,9 @@ export async function create(db: D1Database, type: string, input: Row, source: s
   const e = entityOf(type);
   const data = clean(e, input);
   const cols = Object.keys(data);
+  const ignored = unknownKeys(e, input);
+  if (ignored.length)
+    await logFeedback(db, source, "missing", `campos ignorados em ${type}: ${ignored.join(", ")}`, JSON.stringify(input).slice(0, 1000));
 
   const where = cols.map((c) => (data[c] === null ? `${c} IS NULL` : `${c} = ?`)).join(" AND ");
   const vals = cols.filter((c) => data[c] !== null).map((c) => data[c]);
@@ -27,7 +30,7 @@ export async function create(db: D1Database, type: string, input: Row, source: s
     )
     .bind(...vals, source)
     .first();
-  if (dup) return { row: dup, duplicate: true };
+  if (dup) return { row: dup, duplicate: true, ...(ignored.length ? { ignored } : {}) };
 
   const row = await db
     .prepare(
@@ -35,7 +38,7 @@ export async function create(db: D1Database, type: string, input: Row, source: s
     )
     .bind(...cols.map((c) => data[c]), source)
     .first();
-  return { row, duplicate: false };
+  return { row, duplicate: false, ...(ignored.length ? { ignored } : {}) };
 }
 
 export interface ListOpts {
@@ -152,4 +155,22 @@ export async function summary(db: D1Database, days = 7) {
     trips: trips.results,
     shopping,
   };
+}
+
+/** Records an error or a gap the AIs hit, once a day per text and source, so Claude can fix it. */
+export async function logFeedback(db: D1Database, source: string, kind: string, text: string, context = "") {
+  try {
+    const clip = text.slice(0, 500);
+    const seen = await db
+      .prepare("SELECT id FROM feedback WHERE text = ? AND source = ? AND created_at > datetime('now','-1 day') LIMIT 1")
+      .bind(clip, source)
+      .first();
+    if (!seen)
+      await db
+        .prepare("INSERT INTO feedback (kind, text, context, source) VALUES (?, ?, ?, ?)")
+        .bind(kind, clip, context.replace(/key=[^&\s"]+/g, "key=***").slice(0, 1000), source)
+        .run();
+  } catch {
+    // never let logging break the request
+  }
 }

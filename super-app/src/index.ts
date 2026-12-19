@@ -54,6 +54,11 @@ function help(origin: string): string {
     "Troque SUA_CHAVE pela chave que você recebeu. Valores com espaço: use %20 ou +.",
     "Datas: YYYY-MM-DD ou YYYY-MM-DDTHH:MM (horário de São Paulo). Valores com ponto decimal.",
     "",
+    "FEEDBACK PARA O CLAUDE (quem constrói o app): se algo der erro, faltar um campo ou você tiver uma ideia, mande:",
+    `  ${origin}/api/add/feedback?key=SUA_CHAVE&kind=missing&text=O%20que%20faltou&context=o%20link%20que%20tentei`,
+    "  kind: error, missing, idea, note. Erros e campos ignorados já são registrados sozinhos. Respostas do Claude:",
+    `  ${origin}/api/feedback?key=SUA_CHAVE  (campo reply)`,
+    "",
   ];
   for (const [type, e] of Object.entries(ENTITIES)) {
     const req = Object.entries(e.fields).filter(([, f]) => f.required).map(([n]) => `${n}=...`);
@@ -69,6 +74,10 @@ function help(origin: string): string {
     `  ${origin}/api/add/event?key=SUA_CHAVE&title=Jantar%20Fasano&start=2026-12-20T20:30&location=Fasano`,
     `  ${origin}/api/add/topic?key=SUA_CHAVE&text=Falar%20do%20aluguel&person=Pai`,
     `  ${origin}/api/add/shopping?key=SUA_CHAVE&item=Azeite&list=mercado&qty=2`,
+    `  Voo (ache o trip_id em /api/trip): ${origin}/api/add/trip_item?key=SUA_CHAVE&trip_id=3&kind=flight&title=LA%203944%20CGH%20→%20SDU&airline=LATAM&flight_no=LA3944&origin=CGH&destination=SDU&start=2026-12-25T07:30&end=2026-12-25T08:35&confirmation=MBOWSA&seat=4B`,
+    `  Encomenda: ${origin}/api/add/shopping?key=SUA_CHAVE&item=Tênis%20Nike&status=a%20caminho&store=Netshoes&price=499.90&order_date=2026-12-18&eta=2026-12-23&order_no=12345&tracking=https://...&link=https://...`,
+    `  Quando chegar: ${origin}/api/update/shopping/ID?key=SUA_CHAVE&status=entregue&delivered_at=2026-12-23`,
+    `  Hotel: ${origin}/api/add/trip_item?key=SUA_CHAVE&trip_id=1&kind=hotel&title=Casa%20das%20Conchas&start=2026-12-30T14:00&end=2027-01-03T11:00&confirmation=6716505674&address=Caraíva`,
     "",
     "Ler:",
     `  Resumo da semana: ${origin}/api/summary?key=SUA_CHAVE`,
@@ -96,9 +105,11 @@ async function api(req: Request, env: Env, url: URL, source: string): Promise<Re
 
   // Link-friendly writes: /api/add/<type>?...  and /api/update/<type>/<id>?...
   if (a === "add" && b) {
-    const { row, duplicate } = await db.create(env.DB, b, await bodyOrParams(req, url), source);
-    const r = row as Record<string, unknown>;
-    return json({ ok: true, duplicate, message: (duplicate ? "Já estava adicionado: " : "Adicionado: ") + describe(b, r), item: r });
+    const res = await db.create(env.DB, b, await bodyOrParams(req, url), source);
+    const { duplicate } = res;
+    const r = res.row as Record<string, unknown>;
+    const ig = (res as { ignored?: string[] }).ignored;
+    return json({ ok: true, duplicate, message: (duplicate ? "Já estava adicionado: " : "Adicionado: ") + describe(b, r) + (ig ? `. Campos ignorados (não existem): ${ig.join(", ")}. Veja /api/help ou mande /api/add/feedback.` : ""), item: r, ...(ig ? { ignored: ig } : {}) });
   }
   if (a === "update" && b && c) {
     const row = await db.update(env.DB, b, Number(c), await bodyOrParams(req, url));
@@ -124,6 +135,7 @@ async function api(req: Request, env: Env, url: URL, source: string): Promise<Re
       if (req.method === "DELETE") return json({ ok: true, deleted: await db.remove(env.DB, a, id) });
     }
   }
+  await db.logFeedback(env.DB, source, "error", `rota não encontrada: ${req.method} ${url.pathname}`, url.search);
   return json({ ok: false, error: "rota não encontrada; veja /api/help" }, 404);
 }
 
@@ -131,10 +143,11 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
+    let source: string | null = null;
 
     try {
       if (path.startsWith("/mcp/")) {
-        const source = who(env, path.split("/")[2] ?? null);
+        source = who(env, path.split("/")[2] ?? null);
         if (!source) return new Response("Unauthorized", { status: 401 });
         return await handleMcp(req, env.DB, source);
       }
@@ -153,12 +166,14 @@ export default {
 
       if (path.startsWith("/api/")) {
         if (path === "/api/help") return api(req, env, url, "anon");
-        const source = who(env, keyFrom(req, url));
+        source = who(env, keyFrom(req, url));
         if (!source) return json({ ok: false, error: "chave inválida ou ausente (?key=...)" }, 401);
         return await api(req, env, url, source);
       }
     } catch (e) {
-      return json({ ok: false, error: (e as Error).message }, 400);
+      const msg = (e as Error).message;
+      if (source) await db.logFeedback(env.DB, source, "error", msg, `${req.method} ${path}?${url.searchParams}`);
+      return json({ ok: false, error: msg, hint: "Erro registrado para o Claude ver. Manual: /api/help. Para avisar o que faltou: /api/add/feedback?text=..." }, 400);
     }
 
     return serveStatic(path);
