@@ -3,7 +3,6 @@ import indexHtml from "../public/index.html";
 import manifest from "../public/manifest.webmanifest";
 import iconSvg from "../public/icon.svg";
 import icon180 from "../public/icon-180.png";
-import icon512 from "../public/icon-512.png";
 
 const FILES: Record<string, [string | ArrayBuffer, string]> = {
   "/": [indexHtml, "text/html; charset=utf-8"],
@@ -11,7 +10,6 @@ const FILES: Record<string, [string | ArrayBuffer, string]> = {
   "/manifest.webmanifest": [manifest, "application/manifest+json"],
   "/icon.svg": [iconSvg, "image/svg+xml"],
   "/icon-180.png": [icon180, "image/png"],
-  "/icon-512.png": [icon512, "image/png"],
 };
 
 export function serveStatic(path: string): Response {
