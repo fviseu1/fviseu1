@@ -11,6 +11,7 @@ interface Tool {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  annotations?: Record<string, boolean>;
   run: (d1: D1Database, args: Record<string, any>, source: string) => Promise<unknown>;
 }
 
@@ -36,6 +37,7 @@ function buildTools(): Tool[] {
   tools.push(
     {
       name: "list",
+      annotations: { readOnlyHint: true },
       description:
         "List or search items of one type. Dates filter on the type's main date (event start, expense date, trip start_date...).",
       inputSchema: {
@@ -78,6 +80,7 @@ function buildTools(): Tool[] {
     },
     {
       name: "summary",
+      annotations: { readOnlyHint: true },
       description:
         "Overview: events in the next N days, upcoming birthdays, open topics, this month's spending, current trips. Use for 'what's going on', briefings.",
       inputSchema: { type: "object", properties: { days: { type: "integer", description: "Default 7" } } },
