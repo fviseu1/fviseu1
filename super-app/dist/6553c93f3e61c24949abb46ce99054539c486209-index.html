@@ -106,6 +106,17 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 .seg{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
 .seg button{background:var(--card);color:var(--ink);box-shadow:var(--shadow);padding:7px 12px;border-radius:99px;font-size:14px;white-space:nowrap;font-weight:550}
 .seg button[aria-pressed=true]{background:var(--c,var(--violet));color:#fff}
+.cal .calhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.cal .calhead h2{text-transform:none;font-size:16px;color:var(--ink);letter-spacing:0}
+.cal .calhead .ghost{width:40px;height:40px;padding:0;font-size:22px}
+.cal .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.cal .wd div{font-size:12px;color:var(--muted);font-weight:600;padding-bottom:2px}
+.cal .day{background:none;color:var(--ink);border:0;border-radius:12px;padding:6px 0 4px;font-size:15px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:44px;cursor:pointer}
+.cal .day span{display:flex;gap:2px;height:6px}.cal .day i,.cal .legend i{width:6px;height:6px;border-radius:3px;display:inline-block}
+.cal .day.trip{background:color-mix(in srgb,var(--viagens) 14%,transparent)}
+.cal .day.today{color:var(--agenda);box-shadow:inset 0 0 0 2px var(--agenda)}
+.cal .day.sel{background:var(--agenda);color:#fff}
+.cal .legend{display:flex;gap:12px;align-items:center;font-size:12px;color:var(--muted);margin-top:8px}.cal .legend span{display:flex;gap:4px;align-items:center}
+.part{margin:22px 4px 0;font-size:18px}
 nav{position:fixed;left:10px;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));display:flex;background:color-mix(in srgb,var(--card) 88%,transparent);
   backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:24px;padding:6px 4px;box-shadow:0 8px 30px #0000001f}
 nav button{flex:1;background:none;color:var(--muted);font-size:10px;padding:5px 0;display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:550;border-radius:16px}
@@ -233,10 +244,30 @@ const views = {
   },
   async agenda() {
     const today = new Date().toLocaleDateString("en-CA");
-    const ev = await get("event", `from=${today}&limit=200`);
+    const base = new Date(); base.setDate(1); base.setMonth(base.getMonth() + CAL.off);
+    const y = base.getFullYear(), m = base.getMonth();
+    const mFrom = new Date(y, m, 1).toLocaleDateString("en-CA"), mTo = new Date(y, m + 1, 0).toLocaleDateString("en-CA");
+    const [ev, monthEv, trips, people] = await Promise.all([get("event", `from=${today}&limit=200`), get("event", `from=${mFrom}&to=${mTo}T23:59&limit=500`), get("trip", "limit=200"), get("person", "limit=500")]);
+    const marks = {}; const add = (k, x) => (marks[k] ||= []).push(x);
+    for (const e of monthEv) add(e.start.slice(0, 10), { t: "e", e });
+    for (const t of trips) if (t.start_date) { for (let d = new Date(t.start_date + "T12:00:00"), end = new Date((t.end_date || t.start_date) + "T12:00:00"); d <= end; d.setDate(d.getDate() + 1)) { const k = d.toLocaleDateString("en-CA"); if (k >= mFrom && k <= mTo) add(k, { t: "v", trip: t }); } }
+    for (const p of people) if (p.birthday) { const md = p.birthday.slice(-5); const k = `${y}-${md}`; if (md.slice(0, 2) === String(m + 1).padStart(2, "0")) add(k, { t: "b", p }); }
+    const first = new Date(y, m, 1).getDay(), n = new Date(y, m + 1, 0).getDate();
+    const cells = [...Array(first)].map(() => `<div></div>`).concat([...Array(n)].map((_, i) => {
+      const k = `${y}-${String(m + 1).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`, mk = marks[k] || [];
+      const dots = [...new Set(mk.map((x) => x.t))].map((t) => `<i style="background:var(${t === "e" ? "--agenda" : t === "v" ? "--viagens" : "--pessoas"})"></i>`).join("");
+      return `<button class="day${k === today ? " today" : ""}${k === CAL.day ? " sel" : ""}${mk.some((x) => x.t === "v") ? " trip" : ""}" onclick="CAL.day='${k}';show('agenda',true)">${i + 1}<span>${dots}</span></button>`;
+    }));
+    const sel = CAL.day && CAL.day >= mFrom && CAL.day <= mTo ? CAL.day : null, sm = sel ? marks[sel] || [] : [];
+    const dayList = sel ? `<section><h2>${chip("agenda", "📌")}${esc(new Date(sel + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }))}</h2>
+      ${sm.length ? sm.map((x) => x.t === "e" ? eventRow(x.e) : x.t === "v" ? `<div class="row" ${rowAttr("trip", x.trip)}><div class="emoji" style="--c:var(--viagens)">${tripEmoji(x.trip)}</div><div class="grow">${esc(x.trip.name)}<div class="meta">viagem</div></div></div>` : `<div class="row" ${rowAttr("person", x.p)}><div class="emoji" style="--c:var(--pessoas)">🎂</div><div class="grow">Aniversário de ${esc(x.p.name)}</div></div>`).join("") : `<p class="empty">Nada neste dia. Toque no + para marcar.</p>`}</section>` : "";
     const groups = {};
     for (const e of ev) { const d = new Date(e.start.slice(0, 10) + "T12:00:00"); const k = d.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }); (groups[k] ||= []).push(e); }
-    return (ev.length ? Object.entries(groups).map(([m, es]) => `<section><h2>${chip("agenda", "📅")}${esc(m)}</h2>${es.map(eventRow).join("")}</section>`).join("")
+    return `<section class="cal"><div class="calhead"><button class="ghost" onclick="CAL.off--;CAL.day=null;show('agenda',true)" aria-label="Mês anterior">‹</button><h2 style="margin:0">${esc(base.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }).replace(/^./, (c) => c.toUpperCase()))}</h2><button class="ghost" onclick="CAL.off++;CAL.day=null;show('agenda',true)" aria-label="Próximo mês">›</button></div>
+      <div class="grid wd">${["D", "S", "T", "Q", "Q", "S", "S"].map((d) => `<div>${d}</div>`).join("")}</div><div class="grid">${cells.join("")}</div>
+      <div class="legend"><span><i style="background:var(--agenda)"></i>evento</span><span><i style="background:var(--viagens)"></i>viagem</span><span><i style="background:var(--pessoas)"></i>aniversário</span>${CAL.off ? `<button class="ghost" style="margin-left:auto" onclick="CAL.off=0;CAL.day=null;show('agenda',true)">Hoje</button>` : ""}</div></section>`
+      + dayList
+      + (ev.length ? Object.entries(groups).map(([mm, es]) => `<section><h2>${chip("agenda", "📅")}Próximos · ${esc(mm)}</h2>${es.map(eventRow).join("")}</section>`).join("")
       : `<section><p class="empty">Nada marcado. Toque no + para adicionar.</p></section>`)
       + `<section><h2>${chip("agenda", "📲")}No Calendário do iPhone</h2><p class="meta">Ajustes › Apps › Calendário › Contas › Adicionar Conta › Outra › Calendário Assinado, e cole:</p><code>${location.origin}/calendar.ics?key=${esc(KEY)}</code></section>`;
   },
@@ -307,24 +338,36 @@ const views = {
   },
   async compras() {
     const all = await get("shopping", "limit=500");
-    const ORD = ["pedido", "a caminho", "entregue", "devolvido"];
-    const isOrd = (i) => ORD.includes(String(i.status || "").toLowerCase());
-    const coming = all.filter((i) => isOrd(i) && /pedido|caminho/i.test(i.status)).sort((a, b) => String(a.eta || "9").localeCompare(String(b.eta || "9")));
-    const past = all.filter((i) => isOrd(i) && !/pedido|caminho/i.test(i.status)).sort((a, b) => String(b.delivered_at || b.order_date || "").localeCompare(String(a.delivered_at || a.order_date || ""))).slice(0, 30);
-    const open = all.filter((i) => !isOrd(i) && !i.bought), done = all.filter((i) => !isOrd(i) && i.bought).slice(0, 20);
-    const ordRow = (i) => { const d = i.eta && dayDiff(i.eta); const tag = /entregue/i.test(i.status) ? "chegou" + (i.delivered_at ? " " + fmtDate(i.delivered_at) : "") : /devolvido/i.test(i.status) ? "devolvido" : i.eta ? (d === 0 ? "chega hoje" : d === 1 ? "chega amanhã" : d > 1 ? "chega em " + d + " dias" : "atrasado?") : i.status;
-      return `<div class="row" ${rowAttr("shopping", i)}><div class="emoji" style="--c:var(--compras)">${/entregue/i.test(i.status) ? "✅" : /caminho/i.test(i.status) ? "🚚" : /devolvido/i.test(i.status) ? "↩️" : "📦"}</div><div class="grow">${esc(i.item)}<div class="meta">${esc([i.store, i.price != null && money(i.price, i.currency), i.order_date && "pedido " + fmtDate(i.order_date), i.eta && !/entregue/i.test(i.status) && "previsão " + fmtDate(i.eta), i.order_no && "nº " + i.order_no].filter(Boolean).join(" · "))}</div>${i.tracking ? `<div class="meta">${/^https?:/.test(i.tracking) ? `<a href="${esc(i.tracking)}" target="_blank">rastrear</a>` : "rastreio " + esc(i.tracking)}</div>` : ""}</div><span class="tag">${esc(tag)}</span></div>`; };
-    const orders = (coming.length ? `<section><h2>${chip("compras", "🚚")}A caminho</h2>${coming.map(ordRow).join("")}</section>` : "")
-      + (past.length ? `<section><h2>${chip("compras", "📦")}Encomendas anteriores</h2>${past.map(ordRow).join("")}</section>` : "");
+    const st = (i) => String(i.status || "").toLowerCase();
+    const coming = all.filter((i) => /pedido|caminho/.test(st(i))).sort((a, b) => String(a.eta || "9").localeCompare(String(b.eta || "9")));
+    const bought = all.filter((i) => /entregue|devolvido/.test(st(i)) || (i.bought && !/pedido|caminho/.test(st(i))));
+    const when = (i) => i.delivered_at || i.order_date || String(i.created_at || "").slice(0, 10);
+    bought.sort((a, b) => when(b).localeCompare(when(a)));
+    const want = all.filter((i) => !i.bought && !/pedido|caminho|entregue|devolvido/.test(st(i)));
+    const ym = new Date().toLocaleDateString("en-CA").slice(0, 7);
+    const brl = (xs) => xs.filter((i) => i.price && (!i.currency || i.currency === "BRL")).reduce((a, i) => a + i.price, 0);
+    const monthSpent = brl(bought.filter((i) => when(i).startsWith(ym)).concat(coming.filter((i) => (i.order_date || "").startsWith(ym))));
+    const ordRow = (i) => { const d = i.eta && dayDiff(i.eta); const s2 = st(i);
+      const tag = /entregue/.test(s2) || (i.bought && !s2) ? "comprado" : /devolvido/.test(s2) ? "devolvido" : i.eta ? (d === 0 ? "chega hoje" : d === 1 ? "chega amanhã" : d > 1 ? "chega em " + d + " dias" : "atrasado?") : s2 || "pedido";
+      const ico = /entregue/.test(s2) || i.bought ? "✅" : /caminho/.test(s2) ? "🚚" : /devolvido/.test(s2) ? "↩️" : "📦";
+      return `<div class="row" ${rowAttr("shopping", i)}><div class="emoji" style="--c:var(--compras)">${ico}</div><div class="grow">${esc(i.item)}${i.qty ? ` <span class="meta">× ${esc(i.qty)}</span>` : ""}
+        <div class="meta">${esc([i.store, i.order_date && "pedido " + fmtDate(i.order_date), i.eta && !/entregue/.test(s2) && "previsão " + fmtDate(i.eta), i.delivered_at && "chegou " + fmtDate(i.delivered_at), i.order_no && "nº " + i.order_no, i.for_whom && "para " + i.for_whom].filter(Boolean).join(" · "))}</div>
+        ${i.tracking || i.link ? `<div class="meta">${i.tracking ? (/^https?:/.test(i.tracking) ? `<a href="${esc(i.tracking)}" target="_blank" rel="noopener">rastrear</a>` : "rastreio " + esc(i.tracking)) : ""}${i.tracking && i.link ? " · " : ""}${i.link ? `<a href="${esc(i.link)}" target="_blank" rel="noopener">ver no site</a>` : ""}</div>` : ""}</div>
+        <div style="text-align:right">${i.price != null ? `<div class="amt">${money(i.price, i.currency)}</div>` : ""}<span class="tag">${esc(tag)}</span></div></div>`; };
     const groups = {};
-    for (const i of open) (groups[(i.list || "outros").toLowerCase()] ||= []).push(i);
+    for (const i of want) (groups[(i.list || "outros").toLowerCase()] ||= []).push(i);
     const names = Object.keys(groups).sort((a, b) => a === "outros" ? 1 : b === "outros" ? -1 : a.localeCompare(b, "pt-BR"));
-    const total = open.filter((i) => i.price && (!i.currency || i.currency === "BRL")).reduce((a, i) => a + i.price, 0);
-    return (total ? `<div class="hero" style="background:linear-gradient(135deg,#0d9488,#2563eb)"><div class="line">Estimado para comprar</div><div class="hi">${money(total)}</div><div class="line">${open.length} itens em ${names.length} ${names.length === 1 ? "lista" : "listas"}</div></div>` : "")
-      + (open.length ? names.map((g) => `<section><h2>${chip("compras", LISTE[g] || "📦")}${esc(g)}</h2>${shopRows(groups[g])}</section>`).join("")
-        : `<section><p class="empty">Nada para comprar 🎉 Toque no + para adicionar.</p></section>`)
-      + orders
-      + (done.length ? `<section><h2>${chip("compras", "✓")}Comprados</h2>${done.map((i) => `<div class="row" ${rowAttr("shopping", i)}><input type="checkbox" class="chk" style="--c:var(--compras)" checked data-unbuy="${i.id}"><div class="grow meta"><s>${esc(i.item)}</s></div></div>`).join("")}</section>` : "");
+    const byMonth = {};
+    for (const i of bought) { const k = when(i) ? new Date(when(i) + "T12:00:00").toLocaleDateString("pt-BR", { month: "long", year: "numeric" }) : "sem data"; (byMonth[k] ||= []).push(i); }
+    return `<div class="hero" style="background:linear-gradient(135deg,#0d9488,#2563eb)"><div class="line">Comprado este mês</div><div class="hi">${money(monthSpent)}</div>
+        <div class="line">${coming.length} a caminho · ${want.length} para comprar${brl(want) ? " (" + money(brl(want)) + ")" : ""} · ${bought.length} comprados</div></div>`
+      + (coming.length ? `<section><h2>${chip("compras", "🚚")}A caminho</h2>${coming.map(ordRow).join("")}</section>` : "")
+      + `<h3 class="part">🛍️ Quero comprar</h3>`
+      + (want.length ? names.map((g) => `<section><h2>${chip("compras", LISTE[g] || "📦")}${esc(g)}</h2>${shopRows(groups[g])}</section>`).join("")
+        : `<section><p class="empty">Nada na lista. Toque no + para adicionar.</p></section>`)
+      + `<h3 class="part">✅ Já comprei</h3>`
+      + (bought.length ? Object.entries(byMonth).map(([mm, xs]) => `<section><h2>${chip("compras", "🧾")}${esc(mm)}<span class="meta" style="margin-left:auto">${money(brl(xs))}</span></h2>${xs.map(ordRow).join("")}</section>`).join("")
+        : `<section><p class="empty">Nenhuma compra registrada ainda.</p></section>`);
   },
   async pessoas() {
     const [people, topics] = await Promise.all([get("person", "limit=500"), get("topic", "done=0&limit=200")]);
@@ -403,6 +446,7 @@ document.addEventListener("click", (ev) => {
 
 const TITLES = { hoje: "Hoje", agenda: "Agenda", dinheiro: "Dinheiro", viagens: "Viagens", compras: "Compras", pessoas: "Pessoas", mais: "Mais" };
 let current = "hoje";
+const CAL = { off: 0, day: null };
 async function show(tab, quiet) {
   current = tab;
   $("#title").textContent = TITLES[tab];
