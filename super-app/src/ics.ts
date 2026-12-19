@@ -78,7 +78,7 @@ export function buildIcs(data: { events: Row[]; people: Row[]; trips: Row[]; tri
     "VERSION:2.0",
     "PRODID:-//super-app//PT-BR",
     "CALSCALE:GREGORIAN",
-    "X-WR-CALNAME:Super app",
+    "X-WR-CALNAME:VizionApp",
     `X-WR-TIMEZONE:${TZ}`,
     ...parts,
     "END:VCALENDAR",

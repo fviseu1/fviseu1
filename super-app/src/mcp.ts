@@ -101,7 +101,7 @@ async function handleOne(msg: RpcMsg, d1: D1Database, source: string) {
       return ok({
         protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "super-app", version: "0.1.0" },
+        serverInfo: { name: "vizionapp", version: "0.1.0" },
         instructions:
           "The owner's personal life database (calendar, birthdays, topics to talk about, expenses, trips). Dates are São Paulo local time. Amounts default to BRL. Add items when asked; use summary for overviews.",
       });

@@ -50,7 +50,7 @@ function describe(type: string, row: Record<string, unknown>): string {
 
 function help(origin: string): string {
   const lines = [
-    "Super app: como adicionar coisas por link.",
+    "VizionApp: como adicionar coisas por link.",
     "Troque SUA_CHAVE pela chave que você recebeu. Valores com espaço: use %20 ou +.",
     "Datas: YYYY-MM-DD ou YYYY-MM-DDTHH:MM (horário de São Paulo). Valores com ponto decimal.",
     "",

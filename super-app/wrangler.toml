@@ -1,4 +1,4 @@
-name = "super-app"
+name = "vizionapp"
 main = "src/index.ts"
 compatibility_date = "2025-12-01"
 

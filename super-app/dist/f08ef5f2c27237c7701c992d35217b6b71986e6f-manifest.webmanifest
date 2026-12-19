@@ -1,6 +1,6 @@
 {
-  "name": "Vida",
-  "short_name": "Vida",
+  "name": "VizionApp",
+  "short_name": "VizionApp",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f6f5f2",

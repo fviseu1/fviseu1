@@ -1,4 +1,4 @@
-# Super app
+# VizionApp
 
 Personal life hub: calendar, birthdays, topics to talk about, expenses and trips.
 AIs write to it; the app (installable on iPhone) and a calendar feed read from it.
