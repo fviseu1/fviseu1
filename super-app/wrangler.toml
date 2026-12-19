@@ -1,0 +1,18 @@
+name = "super-app"
+main = "src/index.ts"
+compatibility_date = "2025-12-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/mcp/*", "/calendar.ics"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "superapp"
+# Replace with the id printed by: npx wrangler d1 create superapp
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# Secret (never in this file): KEYS = "me:long-random,instant:long-random,muse:long-random"
+#   npx wrangler secret put KEYS

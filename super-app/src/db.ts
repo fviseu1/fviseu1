@@ -1,0 +1,151 @@
+import { ENTITIES, Entity, clean, today } from "./entities";
+
+export type Row = Record<string, unknown>;
+
+export function entityOf(type: string): Entity {
+  const e = ENTITIES[type];
+  if (!e) throw new Error(`tipo desconhecido: ${type}. Use: ${Object.keys(ENTITIES).join(", ")}`);
+  return e;
+}
+
+function dateField(e: Entity): string | undefined {
+  return Object.entries(e.fields).find(([, f]) => f.type === "date")?.[0];
+}
+
+/** Inserts a row. If the same data from the same source arrived in the last 10 minutes
+ *  (a retried link, a link preview), returns the existing row instead. */
+export async function create(db: D1Database, type: string, input: Row, source: string) {
+  const e = entityOf(type);
+  const data = clean(e, input);
+  const cols = Object.keys(data);
+
+  const where = cols.map((c) => (data[c] === null ? `${c} IS NULL` : `${c} = ?`)).join(" AND ");
+  const vals = cols.filter((c) => data[c] !== null).map((c) => data[c]);
+  const dup = await db
+    .prepare(
+      `SELECT * FROM ${e.table} WHERE ${where} AND source = ? AND created_at > datetime('now','-10 minutes') LIMIT 1`,
+    )
+    .bind(...vals, source)
+    .first();
+  if (dup) return { row: dup, duplicate: true };
+
+  const row = await db
+    .prepare(
+      `INSERT INTO ${e.table} (${[...cols, "source"].join(", ")}) VALUES (${[...cols, "source"].map(() => "?").join(", ")}) RETURNING *`,
+    )
+    .bind(...cols.map((c) => data[c]), source)
+    .first();
+  return { row, duplicate: false };
+}
+
+export interface ListOpts {
+  q?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+  filters?: Row;
+}
+
+export async function list(db: D1Database, type: string, opts: ListOpts = {}) {
+  const e = entityOf(type);
+  const where: string[] = [];
+  const vals: unknown[] = [];
+  const df = dateField(e);
+  if (opts.from && df) {
+    where.push(`${df} >= ?`);
+    vals.push(opts.from);
+  }
+  if (opts.to && df) {
+    where.push(`${df} <= ?`);
+    vals.push(opts.to + "\uffff");
+  }
+  if (opts.q) {
+    where.push("(" + e.searchable.map((c) => `${c} LIKE ?`).join(" OR ") + ")");
+    for (const _ of e.searchable) vals.push(`%${opts.q}%`);
+  }
+  for (const [k, v] of Object.entries(opts.filters ?? {})) {
+    if (k in e.fields && v !== undefined && v !== "") {
+      where.push(`${k} = ?`);
+      vals.push(v);
+    }
+  }
+  const limit = Math.min(Math.max(Number(opts.limit) || 100, 1), 500);
+  const sql = `SELECT * FROM ${e.table} ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY ${e.orderBy} LIMIT ${limit}`;
+  const { results } = await db.prepare(sql).bind(...vals).all();
+  return results;
+}
+
+export async function update(db: D1Database, type: string, id: number, input: Row) {
+  const e = entityOf(type);
+  const data = clean(e, input, true);
+  const cols = Object.keys(data);
+  if (!cols.length) throw new Error("nada para atualizar");
+  const row = await db
+    .prepare(`UPDATE ${e.table} SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ? RETURNING *`)
+    .bind(...cols.map((c) => data[c]), id)
+    .first();
+  if (!row) throw new Error(`${type} ${id} não existe`);
+  return row;
+}
+
+export async function remove(db: D1Database, type: string, id: number) {
+  const e = entityOf(type);
+  const row = await db.prepare(`DELETE FROM ${e.table} WHERE id = ? RETURNING *`).bind(id).first();
+  if (!row) throw new Error(`${type} ${id} não existe`);
+  return row;
+}
+
+function addDays(iso: string, n: number): string {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Birthdays in the next `days` days, with the date they fall on. */
+export async function upcomingBirthdays(db: D1Database, from: string, days: number) {
+  const { results } = await db.prepare("SELECT * FROM people WHERE birthday IS NOT NULL").all();
+  const out: Row[] = [];
+  for (const p of results) {
+    const mmdd = String(p.birthday).slice(-5);
+    for (let i = 0; i <= days; i++) {
+      const d = addDays(from, i);
+      if (d.slice(5) === mmdd) {
+        const year = String(p.birthday).length === 10 ? Number(String(p.birthday).slice(0, 4)) : null;
+        out.push({ ...p, on: d, in_days: i, turns: year ? Number(d.slice(0, 4)) - year : null });
+        break;
+      }
+    }
+  }
+  return out.sort((a, b) => Number(a.in_days) - Number(b.in_days));
+}
+
+/** Everything the "Hoje" screen and the daily briefing need. */
+export async function summary(db: D1Database, days = 7) {
+  const t = today();
+  const end = addDays(t, days);
+  const monthStart = t.slice(0, 8) + "01";
+  const [events, birthdays, topics, monthExpenses, trips] = await Promise.all([
+    list(db, "event", { from: t, to: end }),
+    upcomingBirthdays(db, t, Math.max(days, 14)),
+    list(db, "topic", { filters: { done: 0 }, limit: 50 }),
+    db
+      .prepare(
+        "SELECT currency, ROUND(SUM(amount),2) AS total, COUNT(*) AS n FROM expenses WHERE date >= ? GROUP BY currency",
+      )
+      .bind(monthStart)
+      .all(),
+    db
+      .prepare("SELECT * FROM trips WHERE end_date >= ? OR end_date IS NULL ORDER BY start_date LIMIT 5")
+      .bind(t)
+      .all(),
+  ]);
+  const recentExpenses = await list(db, "expense", { from: addDays(t, -6), limit: 20 });
+  return {
+    today: t,
+    events,
+    birthdays,
+    topics,
+    expenses: { month: monthExpenses.results, recent: recentExpenses },
+    trips: trips.results,
+  };
+}
