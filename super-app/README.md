@@ -25,12 +25,12 @@ Generate keys with `openssl rand -hex 24`.
 ## First setup (once)
 
 1. Create a free Cloudflare account.
-2. `cd super-app && npm install && npx wrangler login`
-3. `npx wrangler d1 create superapp` and copy the `database_id`.
-4. `npx wrangler secret put KEYS` and paste the keys line.
-5. In GitHub repo settings, add Actions secrets: `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers" + D1 edit),
-   `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`.
-6. Merge to `main`: the workflow applies migrations and deploys.
+2. Cloudflare > My Profile > API Tokens > Create Token > template "Edit Cloudflare Workers",
+   then add permission Account > D1 > Edit. Copy the token.
+3. GitHub repo > Settings > Secrets and variables > Actions, add:
+   `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (Cloudflare dashboard > Workers & Pages, right side), `KEYS`.
+4. Merge to `main` (or run the workflow by hand). It creates the database if missing, applies migrations,
+   deploys and sets `KEYS`. The app URL is printed in the deploy step: `https://super-app.<subdomain>.workers.dev`.
 
 ## Add a module
 
