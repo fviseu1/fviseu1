@@ -15,8 +15,8 @@
 <title>VizionApp</title>
 <style>
 :root{--bg:#f7f5f0;--card:#fff;--ink:#17151c;--muted:#6f6a78;--line:#ebe7df;--soft:#f1eee8;
-  --brand:linear-gradient(135deg,#ff7a59 0%,#a855f7 55%,#22d3ee 100%);--violet:#a855f7;
-  --agenda:#3b82f6;--dinheiro:#10b981;--viagens:#f59e0b;--compras:#ec4899;--pessoas:#8b5cf6;--topicos:#eab308;--hoje:#ff7a59;--mais:#64748b;
+  --brand:linear-gradient(135deg,#1d4ed8 0%,#0891b2 55%,#10b981 100%);--violet:#2563eb;
+  --agenda:#2563eb;--dinheiro:#059669;--viagens:#0891b2;--compras:#0d9488;--pessoas:#4f46e5;--topicos:#65a30d;--hoje:#0284c7;--mais:#64748b;
   --shadow:0 1px 2px #0000000a,0 6px 20px #0000000d;
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--bg:#111014;--card:#1c1a21;--ink:#f3f1f6;--muted:#a39dab;--line:#2a2731;--soft:#24212a;--shadow:0 1px 2px #0006,0 6px 20px #0004}}
@@ -24,7 +24,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.4;
   padding:env(safe-area-inset-top) 0 calc(84px + env(safe-area-inset-bottom))}
 header{padding:18px 18px 4px;display:flex;align-items:center;gap:10px}
-header .logo{width:34px;height:34px;border-radius:10px;flex:none;box-shadow:0 4px 12px #a855f733}
+header .logo{width:34px;height:34px;border-radius:10px;flex:none;box-shadow:0 4px 12px #2563eb33}
 h1{font-size:30px;margin:0;letter-spacing:-.025em;font-weight:750}
 .sub{color:var(--muted);font-size:14px}
 main{padding:0 14px}
@@ -47,7 +47,7 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute
 .emoji{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:19px;flex:none;background:color-mix(in srgb,var(--c,#888) 14%,transparent)}
 .avatar{width:38px;height:38px;border-radius:19px;display:grid;place-items:center;font-weight:700;color:#fff;flex:none;font-size:14px}
 /* hero */
-.hero{background:var(--brand);color:#fff;border-radius:24px;padding:20px 18px;margin:10px 0 12px;position:relative;overflow:hidden;box-shadow:0 10px 30px #a855f740;animation:rise .35s ease both}
+.hero{background:var(--brand);color:#fff;border-radius:24px;padding:20px 18px;margin:10px 0 12px;position:relative;overflow:hidden;box-shadow:0 10px 30px #0891b240;animation:rise .35s ease both}
 .hero::after{content:"";position:absolute;right:-40px;top:-40px;width:170px;height:170px;border-radius:50%;background:#ffffff22}
 .hero::before{content:"";position:absolute;right:40px;bottom:-60px;width:120px;height:120px;border-radius:50%;background:#ffffff18}
 .hero .hi{font-size:26px;font-weight:750;letter-spacing:-.02em;position:relative}
@@ -92,7 +92,7 @@ nav button{flex:1;background:none;color:var(--muted);font-size:10px;padding:5px 
 nav button[aria-current]{color:var(--c)}
 nav button[aria-current] svg{transform:translateY(-1px) scale(1.08)}
 nav svg{width:22px;height:22px;transition:transform .2s}
-.fab{position:fixed;right:18px;bottom:calc(92px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:29px;font-size:30px;line-height:1;padding:0;background:var(--brand);color:#fff;box-shadow:0 8px 22px #a855f766;transition:transform .15s}
+.fab{position:fixed;right:18px;bottom:calc(92px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:29px;font-size:30px;line-height:1;padding:0;background:var(--brand);color:#fff;box-shadow:0 8px 22px #0891b266;transition:transform .15s}
 .fab:active{transform:scale(.92) rotate(90deg)}
 dialog{border:0;border-radius:24px 24px 0 0;padding:8px 18px calc(18px + env(safe-area-inset-bottom));width:100%;max-width:520px;margin:auto auto 0;background:var(--card);color:var(--ink);max-height:88vh}
 dialog[open]{animation:sheet .28s cubic-bezier(.2,.8,.2,1)}
@@ -163,14 +163,14 @@ const list = (rows, fn, empty) => rows.length ? rows.map(fn).join("") : `<p clas
 const chip = (c, e) => `<span class="chip" style="--c:var(--${c})">${e}</span>`;
 const rowAttr = (type, r) => `data-open="${type}:${r.id}"`;
 
-const CAT = { restaurant: ["🍽️", "#f97316", "restaurantes"], food: ["🛒", "#22c55e", "mercado"], transport: ["🚕", "#3b82f6", "transporte"], travel: ["✈️", "#f59e0b", "viagens"], home: ["🏠", "#14b8a6", "casa"],
-  health: ["💊", "#ef4444", "saúde"], leisure: ["🎉", "#a855f7", "lazer"], shopping: ["🛍️", "#ec4899", "compras"], other: ["💸", "#64748b", "outros"], outros: ["💸", "#64748b", "outros"] };
+const CAT = { restaurant: ["🍽️", "#0d9488", "restaurantes"], food: ["🛒", "#22c55e", "mercado"], transport: ["🚕", "#3b82f6", "transporte"], travel: ["✈️", "#0891b2", "viagens"], home: ["🏠", "#14b8a6", "casa"],
+  health: ["💊", "#ef4444", "saúde"], leisure: ["🎉", "#6366f1", "lazer"], shopping: ["🛍️", "#0ea5e9", "compras"], other: ["💸", "#64748b", "outros"], outros: ["💸", "#64748b", "outros"] };
 const cat = (c) => CAT[(c || "outros").toLowerCase()] || ["💸", "#64748b", c];
 const KIND = { flight: "✈️", hotel: "🏨", restaurant: "🍽️", car: "🚗", activity: "🎟️", document: "📄", other: "📌" };
 const LISTE = { mercado: "🛒", casa: "🏠", farmácia: "💊", farmacia: "💊", presente: "🎁", roupa: "👕", desejo: "✨", outros: "📦" };
-const PALETTE = ["#ff7a59", "#a855f7", "#3b82f6", "#10b981", "#f59e0b", "#ec4899", "#06b6d4", "#8b5cf6"];
+const PALETTE = ["#2563eb", "#0891b2", "#059669", "#0d9488", "#4f46e5", "#0284c7", "#16a34a", "#1e40af"];
 const hue = (s) => PALETTE[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTE.length];
-const TRIP_GRAD = ["linear-gradient(135deg,#f59e0b,#ef4444)", "linear-gradient(135deg,#06b6d4,#3b82f6)", "linear-gradient(135deg,#a855f7,#ec4899)", "linear-gradient(135deg,#10b981,#06b6d4)"];
+const TRIP_GRAD = ["linear-gradient(135deg,#0891b2,#10b981)", "linear-gradient(135deg,#1d4ed8,#06b6d4)", "linear-gradient(135deg,#059669,#65a30d)", "linear-gradient(135deg,#4f46e5,#0284c7)"];
 function tripEmoji(t) {
   const s = `${t.name} ${t.destination || ""}`.toLowerCase();
   if (/neve|ski|aspen|snow|alps|bariloche/.test(s)) return "🏔️";
@@ -255,7 +255,7 @@ const views = {
     for (const i of open) (groups[(i.list || "outros").toLowerCase()] ||= []).push(i);
     const names = Object.keys(groups).sort((a, b) => a === "outros" ? 1 : b === "outros" ? -1 : a.localeCompare(b, "pt-BR"));
     const total = open.filter((i) => i.price && (!i.currency || i.currency === "BRL")).reduce((a, i) => a + i.price, 0);
-    return (total ? `<div class="hero" style="background:linear-gradient(135deg,#ec4899,#a855f7)"><div class="line">Estimado para comprar</div><div class="hi">${money(total)}</div><div class="line">${open.length} itens em ${names.length} ${names.length === 1 ? "lista" : "listas"}</div></div>` : "")
+    return (total ? `<div class="hero" style="background:linear-gradient(135deg,#0d9488,#2563eb)"><div class="line">Estimado para comprar</div><div class="hi">${money(total)}</div><div class="line">${open.length} itens em ${names.length} ${names.length === 1 ? "lista" : "listas"}</div></div>` : "")
       + (open.length ? names.map((g) => `<section><h2>${chip("compras", LISTE[g] || "📦")}${esc(g)}</h2>${shopRows(groups[g])}</section>`).join("")
         : `<section><p class="empty">Nada para comprar 🎉 Toque no + para adicionar.</p></section>`)
       + (done.length ? `<section><h2>${chip("compras", "✓")}Comprados</h2>${done.map((i) => `<div class="row" ${rowAttr("shopping", i)}><input type="checkbox" class="chk" style="--c:var(--compras)" checked data-unbuy="${i.id}"><div class="grow meta"><s>${esc(i.item)}</s></div></div>`).join("")}</section>` : "");
@@ -310,7 +310,7 @@ document.addEventListener("change", async (ev) => {
     if (topic) await call(`/api/topic/${topic}`, { method: "PATCH", body: JSON.stringify({ done: 1 }) });
     else await call(`/api/shopping/${buy || unbuy}`, { method: "PATCH", body: JSON.stringify({ bought: buy ? 1 : 0 }) });
   } catch (e) { t.checked = !t.checked; return alert(e.message); }
-  if (buy || topic) burst(t, buy ? ["🛍️", "✨", "💖"] : ["✅", "✨"]);
+  if (buy || topic) burst(t, buy ? ["🛍️", "✨", "💚"] : ["✅", "✨"]);
   await fadeOut(t.closest(".row"));
   if (current === "compras") show("compras", true);
 });
