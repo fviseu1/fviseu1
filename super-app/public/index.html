@@ -77,6 +77,26 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute
 .trip .big-emoji{position:absolute;right:14px;top:10px;font-size:40px;opacity:.9}
 .pill{display:inline-block;background:#ffffff33;color:#fff;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:650;margin-top:8px}
 .trip .items{padding:4px 16px 10px}
+/* city groups (e.g. Rio) */
+.city{padding:0;overflow:hidden}
+.city>summary{list-style:none;cursor:pointer;padding:16px;color:#fff;position:relative;background:linear-gradient(135deg,#0284c7,#0891b2 55%,#10b981)}
+.city>summary::-webkit-details-marker{display:none}
+.city>summary h3{margin:0;font-size:20px;letter-spacing:-.01em}
+.city>summary .meta{color:#ffffffd9}
+.city>summary .chev{position:absolute;right:16px;bottom:14px;font-size:18px;transition:transform .25s}
+.city[open]>summary .chev{transform:rotate(180deg)}
+.city .visits{padding:6px 12px 12px}
+.visit{border-radius:14px;margin-top:8px;background:var(--soft)}
+.visit>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 12px}
+.visit>summary::-webkit-details-marker{display:none}
+.visit .when{font-weight:650}
+.visit .n{font-size:12px;color:var(--muted)}
+.visit .tag{margin-left:auto;font-size:12px;font-weight:650;color:var(--viagens);white-space:nowrap}
+.visit .body{padding:0 12px 10px}
+.flight{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);cursor:pointer}
+.flight .route{font-weight:650;font-variant-numeric:tabular-nums}
+.flight .times{font-size:13px;color:var(--muted)}
+.visit .edit{font-size:13px;margin-top:6px}
 /* controls */
 button,.btn{font:inherit;border:0;border-radius:12px;padding:11px 16px;background:var(--ink);color:var(--bg);cursor:pointer;font-weight:600}
 button.ghost{background:transparent;color:var(--violet);padding:6px 8px}
@@ -173,6 +193,7 @@ const hue = (s) => PALETTE[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 
 const TRIP_GRAD = ["linear-gradient(135deg,#0891b2,#10b981)", "linear-gradient(135deg,#1d4ed8,#06b6d4)", "linear-gradient(135deg,#059669,#65a30d)", "linear-gradient(135deg,#4f46e5,#0284c7)"];
 function tripEmoji(t) {
   const s = `${t.name} ${t.destination || ""}`.toLowerCase();
+  if (/rio de janeiro|\brio\b/.test(s)) return "🏖️";
   if (/neve|ski|aspen|snow|alps|bariloche/.test(s)) return "🏔️";
   if (/praia|beach|cara[ií]va|trancoso|bahia|ilha|réveillon|reveillon/.test(s)) return "🏝️";
   if (/paris|london|londres|roma|europa|madrid|lisboa/.test(s)) return "🏛️";
@@ -247,7 +268,41 @@ const views = {
         <div class="meta">${esc(t.destination || "")}${t.start_date ? " · " + fmtDate(t.start_date) : ""}${t.end_date ? " a " + fmtDate(t.end_date) : ""}</div>
         ${countdown(t) ? `<span class="pill">${esc(countdown(t))}</span>` : ""}</div>
       <div class="items">${list(items.filter((x) => x.trip_id === t.id), (x) => `<div class="row" ${rowAttr("trip_item", x)}><div class="emoji" style="--c:var(--viagens)">${KIND[x.kind] || "📌"}</div><div class="grow">${esc(x.title)}<div class="meta">${esc([fmtDate(x.start), x.confirmation && "cód. " + x.confirmation].filter(Boolean).join(" · "))}</div></div></div>`, "Sem voos ou reservas ainda.")}</div></div>`;
-    return upcoming.map(card).join("") + (past.length ? `<h2 style="margin:18px 4px 0">Anteriores</h2>` + past.map((t, i) => card(t, i + upcoming.length)).join("") : "");
+    // Destinations visited 2+ times (e.g. Rio) get their own collapsible section.
+    const cityOf = (t) => (t.destination || "").split(",")[0].trim().toLowerCase();
+    const byCity = {};
+    for (const t of trips) if (cityOf(t)) (byCity[cityOf(t)] ||= []).push(t);
+    const cities = Object.values(byCity).filter((g) => g.length >= 2);
+    const inCity = new Set(cities.flat().map((t) => t.id));
+    const hm = (s) => s && s.length > 10 ? s.slice(11, 16) : "";
+    const route = (x) => (x.title.match(/[A-Z]{3}\s*(?:→|->|-)\s*[A-Z]{3}/) || [""])[0].replace(/\s*(->|-)\s*/, " → ");
+    const flightRow = (x) => `<div class="flight" ${rowAttr("trip_item", x)}><div class="emoji" style="--c:var(--viagens)">${KIND[x.kind] || "📌"}</div><div class="grow">
+        <div class="route">${esc(route(x) || x.title)}</div>
+        <div class="times">${esc([fmtDate(x.start).replace(/ \d\d:\d\d$/, ""), hm(x.start) && (hm(x.start) + (hm(x.end) ? " → " + hm(x.end) : "")), route(x) ? x.title.replace(route(x), "").replace(/\s+/g, " ").trim() : "", x.confirmation && "cód. " + x.confirmation].filter(Boolean).join(" · "))}</div>
+        ${x.notes ? `<div class="times">${esc(x.notes)}</div>` : ""}</div></div>`;
+    const range = (t) => t.start_date ? fmtDate(t.start_date) + (t.end_date && t.end_date !== t.start_date ? " a " + fmtDate(t.end_date) : "") : "sem data";
+    const visit = (t, first) => {
+      const its = items.filter((x) => x.trip_id === t.id).sort((a, b) => String(a.start).localeCompare(String(b.start)));
+      const nf = its.filter((x) => x.kind === "flight").length;
+      return `<details class="visit"${first ? " open" : ""}><summary><span class="emoji" style="--c:var(--viagens)">${nf ? "✈️" : "🗓️"}</span>
+          <div><div class="when">${esc(range(t))}</div><div class="n">${nf ? nf + (nf === 1 ? " voo" : " voos") : "sem voos ainda"}${its.length > nf ? " · " + (its.length - nf) + " reserva" + (its.length - nf > 1 ? "s" : "") : ""}</div></div>
+          <span class="tag">${esc(countdown(t))}</span></summary>
+        <div class="body">${its.length ? its.map(flightRow).join("") : `<p class="empty">Nenhum voo cadastrado.</p>`}
+          ${t.notes ? `<div class="times" style="margin-top:6px">${esc(t.notes)}</div>` : ""}
+          <button class="ghost edit" ${rowAttr("trip", t)}>Ver ou editar viagem</button></div></details>`;
+    };
+    const cityCard = (g) => {
+      const up = g.filter((t) => !t.end_date || dayDiff(t.end_date) >= 0).sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)));
+      const old = g.filter((t) => t.end_date && dayDiff(t.end_date) < 0).sort((a, b) => String(b.start_date).localeCompare(String(a.start_date)));
+      const name = g[0].destination.split(",")[0].trim(), nx = up[0];
+      return `<details class="card city"><summary><span class="big-emoji" style="position:absolute;right:14px;top:10px;font-size:40px">${tripEmoji(g[0])}</span>
+          <h3>${esc(name)}</h3><div class="meta">${g.length} viagens · ${up.length} pela frente</div>
+          ${nx ? `<span class="pill">próxima: ${esc(range(nx))} · ${esc(countdown(nx))}</span>` : ""}<span class="chev">⌄</span></summary>
+        <div class="visits">${up.length ? `<h2 style="margin:8px 4px 0;font-size:15px">Próximas</h2>` + up.map((t, i) => visit(t, i === 0)).join("") : ""}
+          ${old.length ? `<h2 style="margin:14px 4px 0;font-size:15px">Anteriores</h2>` + old.map((t) => visit(t, false)).join("") : ""}</div></details>`;
+    };
+    const up2 = upcoming.filter((t) => !inCity.has(t.id)), past2 = past.filter((t) => !inCity.has(t.id));
+    return cities.map(cityCard).join("") + up2.map(card).join("") + (past2.length ? `<h2 style="margin:18px 4px 0">Anteriores</h2>` + past2.map((t, i) => card(t, i + up2.length)).join("") : "");
   },
   async compras() {
     const [open, done] = await Promise.all([get("shopping", "bought=0&limit=500"), get("shopping", "bought=1&limit=20")]);
