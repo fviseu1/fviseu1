@@ -6,7 +6,20 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Deploy only once the Cloudflare secrets exist (until then Claude deploys through the Cloudflare connector).
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.c.outputs.ready }}
+    steps:
+      - id: c
+        env:
+          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: echo "ready=$([ -n "$T" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+
   deploy:
+    needs: check
+    if: needs.check.outputs.ready == 'yes'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -37,4 +50,5 @@ jobs:
       - name: Set the access keys
         env:
           KEYS: ${{ secrets.KEYS }}
+        if: ${{ env.KEYS != '' }}
         run: printf '%s' "$KEYS" | npx wrangler secret put KEYS

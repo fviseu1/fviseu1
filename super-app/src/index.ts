@@ -2,10 +2,10 @@ import { ENTITIES } from "./entities";
 import * as db from "./db";
 import { handleMcp } from "./mcp";
 import { buildIcs } from "./ics";
+import { serveStatic } from "./static";
 
 export interface Env {
   DB: D1Database;
-  ASSETS: Fetcher;
   /** "me:<key>,instant:<key>,muse:<key>" — one key per AI, so each can be revoked alone. */
   KEYS: string;
 }
@@ -159,6 +159,6 @@ export default {
       return json({ ok: false, error: (e as Error).message }, 400);
     }
 
-    return env.ASSETS.fetch(req);
+    return serveStatic(path);
   },
 } satisfies ExportedHandler<Env>;
