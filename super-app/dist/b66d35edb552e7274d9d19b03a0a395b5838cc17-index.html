@@ -409,7 +409,20 @@ async function show(tab, quiet) {
   $("#subtitle").textContent = tab === "hoje" ? new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }) : "";
   for (const b of $("#nav").children) b.toggleAttribute("aria-current", b.dataset.tab === tab);
   if (!quiet) { $("#view").innerHTML = `<div class="skel"></div><div class="skel"></div>`; scrollTo(0, 0); }
-  try { const html = await views[tab](); if (current === tab) $("#view").innerHTML = html; }
+  try {
+    const html = await views[tab]();
+    if (current !== tab) return;
+    const v = $("#view");
+    if (quiet) {
+      // Keep the person's place: same open sections, same scroll. Skip if nothing changed.
+      if (v.dataset.html === html) return;
+      const open = [...v.querySelectorAll("details")].map((d) => d.open), y = scrollY;
+      v.innerHTML = html;
+      v.querySelectorAll("details").forEach((d, i) => { if (open[i] !== undefined) d.open = open[i]; });
+      scrollTo(0, y);
+    } else v.innerHTML = html;
+    v.dataset.html = html;
+  }
   catch (e) { if (e.message !== "chave") $("#view").innerHTML = `<section><p class="empty">Erro: ${esc(e.message)}</p></section>`; }
 }
 $("#nav").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.tab); });
