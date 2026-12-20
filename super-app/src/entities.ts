@@ -167,6 +167,26 @@ export const ENTITIES: Record<string, Entity> = {
     aliases: { title: "item", name: "item", produto: "item", site: "store", loja: "store", url: "link", cost: "price", amount: "price", valor: "price",
       delivery: "eta", previsao: "eta", entrega: "eta", pedido: "order_no", order: "order_no", rastreio: "tracking" },
   },
+  todo: {
+    table: "todos",
+    label: "To-do",
+    desc: "A task to do. list=diario for today's tasks (set due, or repeat=daily for every day); list=geral for open tasks without a fixed day. Put phone numbers, steps and links in notes.",
+    fields: {
+      text: { type: "text", required: true, desc: "What to do, short (e.g. Cancelar a matrícula na Estácio)" },
+      notes: { type: "text", desc: "Details: phone number, steps, who to talk to, links" },
+      list: { type: "text", desc: "diario (today / daily) or geral (general, default)" },
+      due: { type: "date", desc: "By when or which day, YYYY-MM-DD" },
+      priority: { type: "text", desc: "alta, media, baixa" },
+      repeat: { type: "text", desc: "daily for a task that comes back every day" },
+      done: { type: "bool", desc: "1 when done" },
+      done_at: { type: "date", desc: "When it was done, YYYY-MM-DD (daily tasks reset the next day)" },
+    },
+    orderBy: "done, due IS NULL, due, priority = 'alta' DESC, created_at DESC",
+    searchable: ["text", "notes"],
+    defaults: { list: "geral" },
+    aliases: { title: "text", task: "text", tarefa: "text", name: "text", details: "notes", detalhes: "notes", description: "notes",
+      date: "due", prazo: "due", tipo: "list", type: "list", prioridade: "priority" },
+  },
 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/;

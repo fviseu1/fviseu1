@@ -16,7 +16,7 @@
 <style>
 :root{--bg:#f7f5f0;--card:#fff;--ink:#17151c;--muted:#6f6a78;--line:#ebe7df;--soft:#f1eee8;
   --brand:linear-gradient(135deg,#1d4ed8 0%,#0891b2 55%,#10b981 100%);--violet:#2563eb;
-  --agenda:#2563eb;--dinheiro:#059669;--viagens:#0891b2;--compras:#0d9488;--pessoas:#4f46e5;--topicos:#65a30d;--hoje:#0284c7;--mais:#64748b;
+  --agenda:#2563eb;--dinheiro:#059669;--viagens:#0891b2;--compras:#0d9488;--pessoas:#4f46e5;--todos:#7c3aed;--topicos:#65a30d;--hoje:#0284c7;--mais:#64748b;
   --shadow:0 1px 2px #0000000a,0 6px 20px #0000000d;
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--bg:#111014;--card:#1c1a21;--ink:#f3f1f6;--muted:#a39dab;--line:#2a2731;--soft:#24212a;--shadow:0 1px 2px #0006,0 6px 20px #0004}}
@@ -162,7 +162,7 @@ a{color:var(--violet)}
   <button data-tab="dinheiro" style="--c:var(--dinheiro)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/></svg>Dinheiro</button>
   <button data-tab="viagens" style="--c:var(--viagens)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 16l20-8-6 12-3-5-5 3z"/></svg>Viagens</button>
   <button data-tab="compras" style="--c:var(--compras)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h3l2.4 11.2a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.5L21 7H6"/><circle cx="10" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg>Compras</button>
-  <button data-tab="pessoas" style="--c:var(--pessoas)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.6.9 2.6 2.6 3 5.2"/></svg>Pessoas</button>
+  <button data-tab="todos" style="--c:var(--todos)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12.5l2.8 2.8L16.5 9"/></svg>To-dos</button>
   <button data-tab="mais" style="--c:var(--mais)"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>Mais</button>
 </nav>
 
@@ -287,6 +287,9 @@ const views = {
         <div class="tile" style="--c:var(--viagens)" data-go="viagens"><div class="k">${trip ? tripEmoji(trip) : "🧳"} Viagem</div><div class="v">${trip ? esc(countdown(trip)) : "—"}</div><div class="s">${trip ? esc(trip.name) : "nenhuma planejada"}</div><div class="s" id="tripwx"></div></div>
         <div class="tile" style="--c:var(--compras)" data-go="compras"><div class="k">🛍️ Para comprar</div><div class="v">${shop.length} ${shop.length === 1 ? "item" : "itens"}</div><div class="s">${shop[0] ? esc(shop.slice(0, 3).map((i) => i.item).join(", ")) : "lista vazia"}</div></div>
       </div>
+      ${(() => { const td = keep("todo", s.todos || []), tt = new Date().toLocaleDateString("en-CA");
+        const now = td.filter((x) => (x.due && x.due.slice(0, 10) <= tt) || (x.list === "diario" && !x.due)), rest = td.filter((x) => !now.includes(x));
+        return td.length ? `<section><h2 data-go="todos" style="cursor:pointer">${chip("todos", "✅")}To-dos<span class="meta" style="margin-left:auto">${now.length ? now.length + " hoje · " : ""}${rest.length} ${rest.length === 1 ? "geral" : "gerais"} ›</span></h2>${todoRows(now.length ? now : rest.slice(0, 3), "")}</section>` : ""; })()}
       <section><h2>${chip("agenda", "📅")}Próximos 7 dias</h2>${list(s.events, (e) => eventRow(e), "Nada na agenda.")}</section>
       ${s.birthdays.length ? `<section><h2>${chip("pessoas", "🎂")}Aniversários</h2>${s.birthdays.map((p) => `
         <div class="row" ${rowAttr("person", p)}><div class="avatar" style="background:${hue(p.name)}">${esc(initials(p.name))}</div><div class="grow">${esc(p.name)}${p.turns ? ` <span class="meta">faz ${p.turns}</span>` : ""}</div><div class="when ${p.in_days <= 3 ? "soon" : ""}">${fmtDate(p.on)}</div></div>`).join("")}</section>` : ""}
@@ -429,11 +432,19 @@ const views = {
       + (bought.length ? Object.entries(byMonth).map(([mm, xs]) => `<section><h2>${chip("compras", "🧾")}${esc(mm)}<span class="meta" style="margin-left:auto">${money(brl(xs))}</span></h2>${xs.map(ordRow).join("")}</section>`).join("")
         : `<section><p class="empty">Nenhuma compra registrada ainda.</p></section>`);
   },
-  async pessoas() {
-    const [people, topics] = await Promise.all([get("person", "limit=500"), get("topic", "done=0&limit=200")]);
-    return `<section><h2>${chip("topicos", "💬")}Para conversar</h2>${topicRows(topics)}</section>
-      <section><h2>${chip("pessoas", "👥")}Pessoas</h2>${list(people, (p) => `
-      <div class="row" ${rowAttr("person", p)}><div class="avatar" style="background:${hue(p.name)}">${esc(initials(p.name))}</div><div class="grow">${esc(p.name)}<div class="meta">${esc([p.relation, p.birthday && "🎂 " + p.birthday.split("-").reverse().join("/")].filter(Boolean).join(" · "))}</div></div></div>`, "Ninguém ainda.")}</section>`;
+  async todos() {
+    const [all, topics] = await Promise.all([get("todo", "limit=500"), get("topic", "done=0&limit=200")]);
+    const t = new Date().toLocaleDateString("en-CA");
+    const open = all.filter((x) => isOpenTodo(x, t));
+    const today = open.filter((x) => (x.due && x.due.slice(0, 10) <= t) || (x.list === "diario" && !x.due));
+    const later = open.filter((x) => !today.includes(x)).sort((a, b) => String(a.due || "9").localeCompare(String(b.due || "9")));
+    const done = all.filter((x) => !isOpenTodo(x, t) && x.done_at && dayDiff(x.done_at) >= -7).sort((a, b) => String(b.done_at).localeCompare(String(a.done_at)));
+    return `<div class="hero" style="background:linear-gradient(135deg,#5b21b6,#7c3aed 55%,#10b981)"><div class="hi">✅ ${today.length ? today.length + (today.length === 1 ? " to-do para hoje" : " to-dos para hoje") : "Nada para hoje"}</div>
+        <div class="line">${later.length} ${later.length === 1 ? "pendência geral" : "pendências gerais"}${done.length ? " · " + done.length + " feitos na semana" : ""}</div></div>
+      <section><h2>${chip("todos", "📅")}Hoje</h2>${todoRows(today, "Nada para hoje. Toque no + para adicionar.")}</section>
+      <section><h2>${chip("todos", "📋")}Geral</h2>${todoRows(later, "Nenhuma pendência.")}</section>
+      ${done.length ? `<details class="card"><summary><h2 style="margin:0">${chip("todos", "🏁")}Feitos nos últimos 7 dias</h2></summary>${todoRows(done, "")}</details>` : ""}
+      <section><h2>${chip("topicos", "💬")}Para conversar</h2>${topicRows(topics)}</section>`;
   },
   async mais() {
     const fb = await get("feedback", "limit=100");
@@ -469,6 +480,14 @@ function topicRows(topics) {
   return list(topics, (t) => `
     <div class="row" ${rowAttr("topic", t)}><input type="checkbox" class="chk" style="--c:var(--topicos)" data-topic="${t.id}"><div class="grow">${esc(t.text)}${t.person ? `<div class="meta">com ${esc(t.person)}</div>` : ""}</div></div>`, "Nada pendente.");
 }
+const isOpenTodo = (x, t = new Date().toLocaleDateString("en-CA")) => !x.done || (x.repeat === "daily" && String(x.done_at || "") < t);
+const PRIO = { alta: "🔴", media: "🟡", baixa: "⚪" };
+function todoRows(items, empty) {
+  return list(items, (x) => { const open = isOpenTodo(x), d = x.due ? dayDiff(x.due.slice(0, 10)) : null;
+    return `<div class="row" ${rowAttr("todo", x)}><input type="checkbox" class="chk" style="--c:var(--todos)" data-todo="${x.id}"${open ? "" : " checked"}><div class="grow"${open ? "" : ' style="text-decoration:line-through;opacity:.6"'}>${x.priority && PRIO[x.priority] ? PRIO[x.priority] + " " : ""}${esc(x.text)}${x.repeat === "daily" ? ' <span class="meta">🔁 todo dia</span>' : ""}
+      ${x.notes ? `<div class="meta">${esc(x.notes).replace(/(\+?\d[\d ()-]{7,}\d)/g, (m) => `<a href="tel:${m.replace(/[^\d+]/g, "")}">${m}</a>`)}</div>` : ""}</div>
+      ${d !== null && open ? `<div class="when ${d <= 0 ? "soon" : ""}">${d < 0 ? "atrasado" : d === 0 ? "hoje" : d === 1 ? "amanhã" : fmtDate(x.due.slice(0, 10))}</div>` : ""}</div>`; }, empty);
+}
 function shopRows(items) {
   return list(items, (i) => `
     <div class="row" ${rowAttr("shopping", i)}><input type="checkbox" class="chk" style="--c:var(--compras)" data-buy="${i.id}"><div class="grow">${esc(i.item)}${i.qty ? ` <span class="meta">× ${esc(i.qty)}</span>` : ""}
@@ -488,7 +507,14 @@ function burst(el, emojis) {
 async function fadeOut(row) { row.classList.add("gone"); await new Promise((r) => setTimeout(r, 260)); row.remove(); }
 
 document.addEventListener("change", async (ev) => {
-  const t = ev.target, buy = t.dataset.buy, unbuy = t.dataset.unbuy, topic = t.dataset.topic;
+  const t = ev.target, buy = t.dataset.buy, unbuy = t.dataset.unbuy, topic = t.dataset.topic, todo = t.dataset.todo;
+  if (todo) {
+    try { await call(`/api/todo/${todo}`, { method: "PATCH", body: JSON.stringify(t.checked ? { done: 1, done_at: new Date().toLocaleDateString("en-CA") } : { done: 0, done_at: null }) }); }
+    catch (e) { t.checked = !t.checked; return alert(e.message); }
+    if (t.checked) burst(t, ["✅", "✨", "💜"]);
+    setTimeout(() => show(current, true), 350);
+    return;
+  }
   if (!buy && !unbuy && !topic) return;
   try {
     if (topic) await call(`/api/topic/${topic}`, { method: "PATCH", body: JSON.stringify({ done: 1 }) });
@@ -504,7 +530,7 @@ document.addEventListener("click", (ev) => {
   const open = ev.target.closest("[data-open]"); if (open) openDetail(...open.dataset.open.split(":"));
 });
 
-const TITLES = { hoje: "Hoje", agenda: "Agenda", dinheiro: "Dinheiro", viagens: "Viagens", compras: "Compras", pessoas: "Pessoas", mais: "Mais" };
+const TITLES = { hoje: "Hoje", agenda: "Agenda", dinheiro: "Dinheiro", viagens: "Viagens", compras: "Compras", todos: "To-dos", mais: "Mais" };
 let current = "hoje";
 const CAL = { off: 0, day: null };
 async function show(tab, quiet) {
@@ -538,10 +564,10 @@ const LABELS = { title: "Título", start: "Início", end: "Fim", all_day: "Dia i
   kind: "Tipo (flight, hotel, restaurant…)", confirmation: "Código de reserva", link: "Link",
   airline: "Companhia aérea", flight_no: "Número do voo (ex. LA3944)", origin: "Saindo de (aeroporto)", seat: "Assento", terminal: "Terminal", gate: "Portão",
   address: "Endereço", cost: "Valor pago", order_date: "Data do pedido", eta: "Previsão de entrega", delivered_at: "Entregue em", order_no: "Número do pedido", tracking: "Rastreio (código ou link)", context: "Contexto", status: "Status", reply: "Resposta do Claude",
-  item: "O que comprar", qty: "Quantidade", list: "Lista (mercado, casa, presente, desejo…)", store: "Onde comprar", price: "Preço",
+  item: "O que comprar", priority: "Prioridade (alta, media, baixa)", repeat: "Repetir (daily = todo dia)", done_at: "Feito em", qty: "Quantidade", list: "Lista (mercado, casa, presente, desejo…)", store: "Onde comprar", price: "Preço",
   for_whom: "Para quem", needed_by: "Até quando", bought: "Comprado", source: "Quem adicionou", created_at: "Criado em" };
-const DEFAULT_TYPE = { hoje: "expense", agenda: "event", dinheiro: "expense", viagens: "trip", compras: "shopping", pessoas: "person", mais: "topic" };
-const TYPE_EMOJI = { feedback: "📨", event: "📅", person: "👤", topic: "💬", expense: "💸", trip: "🧳", trip_item: "🎫", shopping: "🛍️" };
+const DEFAULT_TYPE = { hoje: "expense", agenda: "event", dinheiro: "expense", viagens: "trip", compras: "shopping", todos: "todo", mais: "topic" };
+const TYPE_EMOJI = { feedback: "📨", event: "📅", person: "👤", topic: "💬", expense: "💸", trip: "🧳", trip_item: "🎫", shopping: "🛍️", todo: "✅" };
 
 function openSheet(html) { $("#sheetBody").innerHTML = html; if (!$("#sheet").open) $("#sheet").showModal(); }
 $("#sheet").addEventListener("click", (e) => { if (e.target === $("#sheet")) $("#sheet").close(); });

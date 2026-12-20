@@ -160,9 +160,13 @@ export async function summary(db: D1Database, days = 7) {
       .bind(t)
       .all(),
   ]);
-  const [recentExpenses, shopping] = await Promise.all([
+  const [recentExpenses, shopping, todos] = await Promise.all([
     list(db, "expense", { from: addDays(t, -6), limit: 20 }),
     list(db, "shopping", { filters: { bought: 0 }, limit: 50 }),
+    db
+      .prepare("SELECT * FROM todos WHERE done = 0 OR (repeat = 'daily' AND done_at < ?) ORDER BY due IS NULL, due, created_at DESC LIMIT 50")
+      .bind(t)
+      .all(),
   ]);
   return {
     today: t,
@@ -172,6 +176,7 @@ export async function summary(db: D1Database, days = 7) {
     expenses: { month: monthExpenses.results, recent: recentExpenses },
     trips: trips.results,
     shopping,
+    todos: todos.results,
   };
 }
 
