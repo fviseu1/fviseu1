@@ -90,7 +90,7 @@ export async function list(db: D1Database, type: string, opts: ListOpts = {}) {
       vals.push(v);
     }
   }
-  const limit = Math.min(Math.max(Number(opts.limit) || 100, 1), 500);
+  const limit = Math.min(Math.max(Number(opts.limit) || 100, 1), 3000);
   const sql = `SELECT * FROM ${e.table} ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY ${e.orderBy} LIMIT ${limit}`;
   const { results } = await db.prepare(sql).bind(...vals).all();
   return results;

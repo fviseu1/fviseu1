@@ -110,6 +110,22 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 .flightcard{background:linear-gradient(135deg,#0c4a6e,#0891b2);color:#fff;cursor:pointer}.flightcard .meta{color:#e0f2fe}.flightcard .tag{background:#ffffff2e;color:#fff}
 .fc-top{display:flex;justify-content:space-between;align-items:center;font-weight:650;font-size:14px}
 .fc-route{display:flex;align-items:center;gap:10px;margin:10px 0 6px;font-size:30px;letter-spacing:1px}.fc-route i{flex:1;height:2px;background:repeating-linear-gradient(90deg,#fff 0 6px,transparent 6px 12px);position:relative}.fc-route i::after{content:"✈";position:absolute;left:50%;top:-12px;font-size:16px;font-style:normal}
+.mnav{display:flex;align-items:center;gap:10px;font-weight:650;margin-bottom:4px}.mnav button{background:#ffffff2e;color:#fff;border:0;border-radius:10px;width:34px;height:34px;font-size:20px;padding:0}.mnav button[disabled]{opacity:.35}
+.fchips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;margin:4px 0 2px;scrollbar-width:none}.fchips::-webkit-scrollbar{display:none}
+.fchip{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 12px;font-size:14px;font-weight:600;white-space:nowrap}.fchip em{font-style:normal;color:var(--muted);font-weight:500;margin-left:2px}
+.fchip.on{background:var(--c);border-color:var(--c);color:#fff}.fchip.on em{color:#ffffffd0}
+.heat .hday{border:0;border-radius:10px;min-height:46px;padding:4px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;color:var(--ink);background:color-mix(in srgb,var(--hc) calc(var(--a) * 100%),var(--soft))}
+.heat .hday b{font-size:13px;font-weight:650}.heat .hday small{font-size:10px;opacity:.85;font-variant-numeric:tabular-nums}
+.heat .hday[style*="--a:0."]:not([style*="--a:0.00"]) b{color:inherit}
+.heat .hday.today{box-shadow:inset 0 0 0 2px var(--ink)}.heat .hday.sel{outline:3px solid var(--ink);outline-offset:-1px}
+.heat .legend i{width:14px;height:10px;border-radius:3px}
+.pick{padding:8px 6px;border-radius:12px;cursor:pointer}.pick.on{background:var(--soft)}
+.search{width:100%;box-sizing:border-box;border:1px solid var(--line);background:var(--soft);border-radius:12px;padding:11px 12px;font-size:16px;color:var(--ink);margin:2px 0 8px}
+.dayhead{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:12px 2px 2px;border-top:1px solid var(--line);margin-top:6px}
+.tripd{padding:0;overflow:hidden}.tripd>summary{list-style:none;cursor:pointer}.tripd>summary::-webkit-details-marker{display:none}
+.tripd>summary .chev{position:absolute;right:16px;bottom:14px;font-size:18px;transition:transform .25s}.tripd[open]>summary .chev{transform:rotate(180deg)}
+.wxlight .wx div{background:color-mix(in srgb,var(--viagens) 14%,transparent);color:var(--ink)}.wxlight .wx{margin:4px 0 8px}
+.wxmini{font-size:13px;color:var(--muted);margin-left:6px}
 .months{height:96px}.months em{font-style:normal;font-size:11px;color:var(--muted)}
 .cal .calhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.cal .calhead h2{text-transform:none;font-size:16px;color:var(--ink);letter-spacing:0}
 .cal .calhead .ghost{width:40px;height:40px;padding:0;font-size:22px}
@@ -289,7 +305,7 @@ const views = {
       </div>
       ${(() => { const td = keep("todo", s.todos || []), tt = new Date().toLocaleDateString("en-CA");
         const now = td.filter((x) => (x.due && x.due.slice(0, 10) <= tt) || (x.list === "diario" && !x.due)), rest = td.filter((x) => !now.includes(x));
-        return td.length ? `<section><h2 data-go="todos" style="cursor:pointer">${chip("todos", "✅")}To-dos<span class="meta" style="margin-left:auto">${now.length ? now.length + " hoje · " : ""}${rest.length} ${rest.length === 1 ? "geral" : "gerais"} ›</span></h2>${todoRows(now.length ? now : rest.slice(0, 3), "")}</section>` : ""; })()}
+        return td.length ? `<section><h2 data-go="todos" style="cursor:pointer">${chip("todos", "✅")}To-dos<span class="meta" style="margin-left:auto">${now.length ? now.length + " hoje · " : ""}${rest.length} ${rest.length === 1 ? "geral" : "gerais"} ›</span></h2>${(now.length ? now : rest.slice(0, 3)).map((x) => `<div class="row" data-go="todos" style="cursor:pointer"><div class="emoji" style="--c:var(--todos)">${x.priority && PRIO[x.priority] ? PRIO[x.priority] : "☐"}</div><div class="grow">${esc(x.text)}</div>${x.due && dayDiff(x.due.slice(0, 10)) <= 0 ? `<div class="when soon">${dayDiff(x.due.slice(0, 10)) < 0 ? "atrasado" : "hoje"}</div>` : `<div class="meta">›</div>`}</div>`).join("")}</section>` : ""; })()}
       <section><h2>${chip("agenda", "📅")}Próximos 7 dias</h2>${list(s.events, (e) => eventRow(e), "Nada na agenda.")}</section>
       ${s.birthdays.length ? `<section><h2>${chip("pessoas", "🎂")}Aniversários</h2>${s.birthdays.map((p) => `
         <div class="row" ${rowAttr("person", p)}><div class="avatar" style="background:${hue(p.name)}">${esc(initials(p.name))}</div><div class="grow">${esc(p.name)}${p.turns ? ` <span class="meta">faz ${p.turns}</span>` : ""}</div><div class="when ${p.in_days <= 3 ? "soon" : ""}">${fmtDate(p.on)}</div></div>`).join("")}</section>` : ""}
@@ -322,33 +338,67 @@ const views = {
       <div class="legend"><span><i style="background:var(--agenda)"></i>evento</span><span><i style="background:var(--viagens)"></i>viagem</span><span><i style="background:var(--pessoas)"></i>aniversário</span>${CAL.off ? `<button class="ghost" style="margin-left:auto" onclick="CAL.off=0;CAL.day=null;show('agenda',true)">Hoje</button>` : ""}</div></section>`
       + dayList
       + (ev.length ? Object.entries(groups).map(([mm, es]) => `<section><h2>${chip("agenda", "📅")}Próximos · ${esc(mm)}</h2>${es.map(eventRow).join("")}</section>`).join("")
-      : `<section><p class="empty">Nada marcado. Toque no + para adicionar.</p></section>`)
-      + `<section><h2>${chip("agenda", "📲")}No Calendário do iPhone</h2><p class="meta">Ajustes › Apps › Calendário › Contas › Adicionar Conta › Outra › Calendário Assinado, e cole:</p><code>${location.origin}/calendar.ics?key=${esc(KEY)}</code></section>`;
+      : `<section><p class="empty">Nada marcado. Toque no + para adicionar.</p></section>`);
   },
   async dinheiro() {
-    const d = new Date(); const from = new Date(d.getFullYear(), d.getMonth(), 1).toLocaleDateString("en-CA");
-    const from6 = new Date(d.getFullYear(), d.getMonth() - 5, 1).toLocaleDateString("en-CA");
-    const ex6 = await get("expense", `from=${from6}&limit=2000`);
-    const ex = ex6.filter((e) => e.date >= from);
-    const months = [...Array(6)].map((_, i) => { const m0 = new Date(d.getFullYear(), d.getMonth() - 5 + i, 1); const k = m0.toLocaleDateString("en-CA").slice(0, 7);
-      return [m0.toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""), ex6.filter((e) => e.date.startsWith(k) && (!e.currency || e.currency === "BRL")).reduce((a, e) => a + e.amount, 0)]; });
-    const mmax = Math.max(1, ...months.map((x) => x[1]));
-    const dayN = d.getDate(), lastSame = ex6.filter((e) => { const p = new Date(d.getFullYear(), d.getMonth() - 1, 1).toLocaleDateString("en-CA").slice(0, 7); return e.date.startsWith(p) && Number(e.date.slice(8, 10)) <= dayN && (!e.currency || e.currency === "BRL"); }).reduce((a, e) => a + e.amount, 0);
-    const byCat = {};
-    for (const e of ex) if (!e.currency || e.currency === "BRL") byCat[e.category || "outros"] = (byCat[e.category || "outros"] || 0) + e.amount;
-    const total = Object.values(byCat).reduce((a, b) => a + b, 0);
-    const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
-    const max = cats.length ? cats[0][1] : 1;
-    const days = [...Array(7)].map((_, i) => { const x = new Date(); x.setDate(x.getDate() - 6 + i); const k = x.toLocaleDateString("en-CA"); return [WD[x.getDay()], ex.filter((e) => e.date === k && (!e.currency || e.currency === "BRL")).reduce((a, e) => a + e.amount, 0)]; });
-    const dmax = Math.max(1, ...days.map((x) => x[1]));
-    return `<section><h2>${chip("dinheiro", "💰")}${esc(d.toLocaleDateString("pt-BR", { month: "long" }))}</h2><div class="big">${money(total)}</div>
-        <div class="meta">${ex.length} despesas${[...new Set(ex.filter((e) => e.currency && e.currency !== "BRL").map((e) => e.currency))].map((c) => ` · ${money(ex.filter((e) => e.currency === c).reduce((a, e) => a + e.amount, 0), c)}`).join("")}</div>
-        ${lastSame ? `<div class="meta" style="margin-top:4px">${(() => { const t0 = ex.filter((e) => !e.currency || e.currency === "BRL").reduce((a, e) => a + e.amount, 0); const diff = t0 - lastSame; return `${diff > 0 ? "▲" : "▼"} ${money(Math.abs(diff))} ${diff > 0 ? "a mais" : "a menos"} que até o dia ${dayN} do mês passado`; })()}</div>` : ""}
-        <div class="days">${days.map(([l, v], i) => `<div><b style="height:${Math.max(3, (v / dmax) * 64)}px;animation-delay:${i * 0.04}s;opacity:${v ? 1 : 0.25}"></b><span>${l}</span></div>`).join("")}</div></section>
-      <section><h2>${chip("dinheiro", "📈")}Últimos 6 meses</h2><div class="days months">${months.map(([l, v], i) => `<div><em>${v ? (v >= 1000 ? (v / 1000).toFixed(1).replace(".", ",") + "k" : Math.round(v)) : ""}</em><b style="height:${Math.max(3, (v / mmax) * 64)}px;animation-delay:${i * 0.05}s;opacity:${i === 5 ? 1 : 0.55}"></b><span>${esc(l)}</span></div>`).join("")}</div></section>
-      ${cats.length ? `<section><h2>${chip("dinheiro", "📊")}Por categoria</h2>${cats.map(([c, v]) => `<div style="padding:6px 0;--c:${cat(c)[1]}"><div style="display:flex;justify-content:space-between"><span>${cat(c)[0]} ${esc(cat(c)[2])}</span><span class="amt">${money(v)}</span></div><div class="bar"><i style="width:${(v / max) * 100}%"></i></div></div>`).join("")}</section>` : ""}
-      <section><h2>${chip("dinheiro", "🧾")}Despesas</h2>${list(ex, (e) => `
-        <div class="row" ${rowAttr("expense", e)}><div class="emoji" style="--c:${cat(e.category)[1]}">${cat(e.category)[0]}</div><div class="grow">${esc(e.description)}<div class="meta">${esc([fmtDate(e.date), e.payment, e.source].filter(Boolean).join(" · "))}</div></div><div class="amt">${money(e.amount, e.currency)}</div></div>`, "Nenhuma despesa este mês.")}</section>`;
+    const now = new Date(), M = MONEY;
+    const from12 = new Date(now.getFullYear(), now.getMonth() - 11, 1).toLocaleDateString("en-CA");
+    const all = (await get("expense", `from=${from12}&limit=3000`)).filter((e) => !e.currency || e.currency === "BRL");
+    const base = new Date(now.getFullYear(), now.getMonth() + M.off, 1), mk = base.toLocaleDateString("en-CA").slice(0, 7);
+    const inCat = (e) => !M.cat || (e.category || "other") === M.cat;
+    const inSrc = (e) => !M.src || payKind(e) === M.src;
+    const pool = all.filter((e) => inCat(e) && inSrc(e));
+    const month = pool.filter((e) => e.date.startsWith(mk));
+    const total = sum(month);
+    const prevK = new Date(base.getFullYear(), base.getMonth() - 1, 1).toLocaleDateString("en-CA").slice(0, 7);
+    const isCur = M.off === 0, dayN = isCur ? now.getDate() : 31;
+    const prevSame = sum(pool.filter((e) => e.date.startsWith(prevK) && Number(e.date.slice(8, 10)) <= dayN));
+    // daily totals for the heat map
+    const byDay = {}; for (const e of month) byDay[e.date.slice(0, 10)] = (byDay[e.date.slice(0, 10)] || 0) + e.amount;
+    const vals = Object.values(byDay), dmax = Math.max(1, ...vals);
+    const nDays = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate(), lead = base.getDay();
+    const color = M.cat ? cat(M.cat)[1] : "#059669";
+    const todayK = now.toLocaleDateString("en-CA");
+    const cells = [...Array(lead)].map(() => `<div></div>`).concat([...Array(nDays)].map((_, i) => {
+      const k = mk + "-" + String(i + 1).padStart(2, "0"), v = byDay[k] || 0, a = v ? 0.18 + 0.82 * Math.sqrt(v / dmax) : 0;
+      return `<button class="hday${k === todayK ? " today" : ""}${M.day === k ? " sel" : ""}" style="--a:${a.toFixed(2)};--hc:${color}" onclick="MONEY.day=MONEY.day==='${k}'?null:'${k}';show('dinheiro',true)"><b>${i + 1}</b><small>${v ? short(v) : ""}</small></button>`; }));
+    const worst = Object.entries(byDay).sort((a, b) => b[1] - a[1])[0];
+    const spentDays = vals.length, avgDay = total / (isCur ? now.getDate() : nDays);
+    // months (bars), categories, payment kinds, merchants
+    const months = [...Array(6)].map((_, i) => { const m0 = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1); const k = m0.toLocaleDateString("en-CA").slice(0, 7);
+      return { k, off: i - 5, l: m0.toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""), v: sum(pool.filter((e) => e.date.startsWith(k))) }; });
+    const mmax = Math.max(1, ...months.map((x) => x.v));
+    const monthAllCats = all.filter((e) => e.date.startsWith(mk) && inSrc(e));
+    const cats = group(monthAllCats, (e) => e.category || "other");
+    const srcs = group(all.filter((e) => e.date.startsWith(mk) && inCat(e)), payKind);
+    const shops = group(month, (e) => merchant(e.description)).slice(0, 8);
+    const list0 = M.day ? month.filter((e) => e.date.startsWith(M.day)) : month;
+    const chipBtn = (on, label, js, c) => `<button class="fchip${on ? " on" : ""}" style="--c:${c || "var(--dinheiro)"}" onclick="${js};show('dinheiro',true)">${label}</button>`;
+    return `<div class="hero" style="background:linear-gradient(135deg,#065f46,#059669 55%,#0891b2)">
+        <div class="mnav"><button onclick="MONEY.off--;MONEY.day=null;show('dinheiro',true)" aria-label="Mês anterior">‹</button>
+          <span>${esc(base.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }).replace(/^./, (c) => c.toUpperCase()))}</span>
+          <button onclick="MONEY.off=Math.min(0,MONEY.off+1);MONEY.day=null;show('dinheiro',true)" aria-label="Próximo mês"${isCur ? " disabled" : ""}>›</button></div>
+        <div class="hi" style="font-size:34px">${money(total)}</div>
+        <div class="line">${month.length} gastos${M.cat ? " em " + esc(cat(M.cat)[2]) : ""}${M.src ? " · " + esc(PAYK[M.src] || M.src) : ""}</div>
+        ${prevSame ? `<div class="line">${total > prevSame ? "▲" : "▼"} ${money(Math.abs(total - prevSame))} ${total > prevSame ? "a mais" : "a menos"} que ${isCur ? "até o dia " + dayN + " do" : "o"} mês anterior</div>` : ""}</div>
+      <div class="fchips">${chipBtn(!M.cat, "Tudo", "MONEY.cat=null;MONEY.day=null")}${cats.map(([c, v]) => chipBtn(M.cat === c, `${cat(c)[0]} ${esc(cat(c)[2])} <em>${short(v)}</em>`, `MONEY.cat='${c}';MONEY.day=null`, cat(c)[1])).join("")}</div>
+      <div class="tiles">
+        <div class="tile" style="--c:var(--dinheiro)"><div class="k">📆 Média por dia</div><div class="v">${money(avgDay)}</div><div class="s">${spentDays} dias com gasto</div></div>
+        <div class="tile" style="--c:var(--dinheiro)"><div class="k">🔥 Maior dia</div><div class="v">${worst ? money(worst[1]) : "—"}</div><div class="s">${worst ? fmtDate(worst[0]) : "nada ainda"}</div></div>
+        <div class="tile" style="--c:var(--dinheiro)"><div class="k">🧾 Ticket médio</div><div class="v">${month.length ? money(total / month.length) : "—"}</div><div class="s">por compra</div></div>
+        <div class="tile" style="--c:var(--dinheiro)"><div class="k">🏆 Onde mais gastou</div><div class="v" style="font-size:18px">${shops[0] ? esc(shops[0][0]) : "—"}</div><div class="s">${shops[0] ? money(shops[0][1]) : ""}</div></div>
+      </div>
+      <section class="cal heat"><h2>${chip("dinheiro", "🗓️")}Gastos por dia<span class="meta" style="margin-left:auto;text-transform:none">toque num dia</span></h2>
+        <div class="grid wd">${["D", "S", "T", "Q", "Q", "S", "S"].map((d) => `<div>${d}</div>`).join("")}</div><div class="grid">${cells.join("")}</div>
+        <div class="legend"><span>menos</span>${[0.18, 0.4, 0.6, 0.8, 1].map((a) => `<i style="background:${color};opacity:${a}"></i>`).join("")}<span>mais</span></div></section>
+      ${M.day ? `<section><h2>${chip("dinheiro", "📍")}${esc(fmtDate(M.day))}<span class="amt" style="margin-left:auto">${money(sum(list0))}</span></h2>${expRows(list0)}<button class="ghost" style="margin-top:8px" onclick="MONEY.day=null;show('dinheiro',true)">Ver o mês todo</button></section>` : ""}
+      <section><h2>${chip("dinheiro", "📈")}Últimos 6 meses${M.cat ? " · " + esc(cat(M.cat)[2]) : ""}</h2><div class="days months">${months.map((x, i) => `<div onclick="MONEY.off=${x.off};MONEY.day=null;show('dinheiro',true)" style="cursor:pointer"><em>${x.v ? short(x.v) : ""}</em><b style="height:${Math.max(3, (x.v / mmax) * 64)}px;animation-delay:${i * 0.05}s;opacity:${x.k === mk ? 1 : 0.45};background:${color}"></b><span${x.k === mk ? ' style="color:var(--ink);font-weight:700"' : ""}>${esc(x.l)}</span></div>`).join("")}</div></section>
+      ${srcs.length ? `<section><h2>${chip("dinheiro", "💳")}Por cartão e forma de pagamento</h2>${srcs.map(([k, v]) => `<div class="pick${M.src === k ? " on" : ""}" onclick="MONEY.src=MONEY.src==='${k}'?null:'${k}';MONEY.day=null;show('dinheiro',true)"><div style="display:flex;justify-content:space-between"><span>${esc(PAYK[k] || k)}</span><span class="amt">${money(v)}</span></div><div class="bar"><i style="width:${(v / srcs[0][1]) * 100}%;background:#0891b2"></i></div></div>`).join("")}${M.src ? `<p class="meta">Filtrando por ${esc(PAYK[M.src] || M.src)}. Toque de novo para tirar.</p>` : ""}</section>` : ""}
+      ${cats.length ? `<section><h2>${chip("dinheiro", "📊")}Por categoria</h2>${cats.map(([c, v]) => `<div class="pick${M.cat === c ? " on" : ""}" style="--c:${cat(c)[1]}" onclick="MONEY.cat=MONEY.cat==='${c}'?null:'${c}';MONEY.day=null;show('dinheiro',true)"><div style="display:flex;justify-content:space-between"><span>${cat(c)[0]} ${esc(cat(c)[2])} <span class="meta">${Math.round((v / sum(monthAllCats)) * 100)}%</span></span><span class="amt">${money(v)}</span></div><div class="bar"><i style="width:${(v / cats[0][1]) * 100}%"></i></div></div>`).join("")}</section>` : ""}
+      ${shops.length ? `<section><h2>${chip("dinheiro", "🏪")}Onde mais gastou</h2>${shops.map(([n, v, c]) => `<div class="row" onclick="moneySearch('${esc(n).replace(/'/g, "")}')" style="cursor:pointer"><div class="emoji" style="--c:var(--dinheiro)">${n.slice(0, 1)}</div><div class="grow">${esc(n)}<div class="meta">${c} ${c === 1 ? "compra" : "compras"}</div></div><div class="amt">${money(v)}</div></div>`).join("")}</section>` : ""}
+      <section><h2>${chip("dinheiro", "🧾")}Gastos</h2><input id="msearch" class="search" type="search" placeholder="Buscar (loja, categoria, valor…)" value="${esc(M.q)}" oninput="MONEY.q=this.value;fillExpList()">
+        <div id="explist"></div></section>
+      <img src="data:," alt="" style="display:none" onerror="fillExpList()">`;
   },
   async viagens() {
     const trips = await get("trip", "limit=50");
@@ -356,12 +406,15 @@ const views = {
     const items = await get("trip_item", "limit=500");
     const upcoming = trips.filter((t) => !t.end_date || dayDiff(t.end_date) >= 0).sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)));
     const past = trips.filter((t) => t.end_date && dayDiff(t.end_date) < 0);
-    const WX = {}; await Promise.all(upcoming.slice(0, 6).map(async (t) => { WX[t.id] = await tripWeather(t); }));
-    const card = (t, i) => `<div class="card trip"><div class="top" style="background:${TRIP_GRAD[i % TRIP_GRAD.length]}" ${rowAttr("trip", t)}>
+    const WX = {}; await Promise.all(upcoming.filter((t) => t.start_date && dayDiff(t.start_date) <= 15).slice(0, 8).map(async (t) => { WX[t.id] = await tripWeather(t); }));
+    const card = (t, i) => { const its = items.filter((x) => x.trip_id === t.id).sort((a, b) => String(a.start).localeCompare(String(b.start))); const w = WX[t.id];
+      return `<details class="card trip tripd"><summary><div class="top" style="background:${TRIP_GRAD[i % TRIP_GRAD.length]}">
         <span class="big-emoji">${tripEmoji(t)}</span><h3>${esc(t.name)}</h3>
         <div class="meta">${esc(t.destination || "")}${t.start_date ? " · " + fmtDate(t.start_date) : ""}${t.end_date ? " a " + fmtDate(t.end_date) : ""}</div>
-        ${countdown(t) ? `<span class="pill">${esc(countdown(t))}</span>` : ""}${wxStrip(WX[t.id])}</div>
-      <div class="items">${list(items.filter((x) => x.trip_id === t.id).sort((a, b) => String(a.start).localeCompare(String(b.start))), (x) => `<div class="row" ${rowAttr("trip_item", x)}><div class="emoji" style="--c:var(--viagens)">${KIND[x.kind] || "📌"}</div><div class="grow">${esc(x.title)}<div class="meta">${esc([fmtDate(x.start), x.end && x.kind !== "flight" && "até " + fmtDate(x.end), x.confirmation && "cód. " + x.confirmation, x.seat && "assento " + x.seat, x.terminal && "terminal " + x.terminal, x.address].filter(Boolean).join(" · "))}</div></div>${x.cost ? `<div class="amt">${money(x.cost, x.currency)}</div>` : ""}</div>`, "Sem voos ou reservas ainda.")}</div></div>`;
+        ${countdown(t) ? `<span class="pill">${esc(countdown(t))}</span>` : ""}${w && w[0] ? `<span class="pill">${WMO(w[0].code)[0]} ${w[0].hi}°/${w[0].lo}°</span>` : ""}<span class="pill">${its.length ? its.length + (its.length === 1 ? " item" : " itens") : "sem reservas"}</span><span class="chev">⌄</span></div></summary>
+      ${w ? `<div style="padding:0 12px;background:${TRIP_GRAD[i % TRIP_GRAD.length]}">${wxStrip(w)}<div style="height:12px"></div></div>` : ""}
+      <div class="items">${list(its, (x) => `<div class="row" ${rowAttr("trip_item", x)}><div class="emoji" style="--c:var(--viagens)">${KIND[x.kind] || "📌"}</div><div class="grow">${esc(x.title)}<div class="meta">${esc([fmtDate(x.start), x.end && x.kind !== "flight" && "até " + fmtDate(x.end), x.confirmation && "cód. " + x.confirmation, x.seat && "assento " + x.seat, x.terminal && "terminal " + x.terminal, x.address].filter(Boolean).join(" · "))}</div></div>${x.cost ? `<div class="amt">${money(x.cost, x.currency)}</div>` : ""}</div>`, "Sem voos ou reservas ainda.")}
+        ${t.notes ? `<p class="meta" style="margin:8px 4px 0">${esc(t.notes)}</p>` : ""}<button class="ghost edit" style="margin-top:8px" ${rowAttr("trip", t)}>Ver ou editar viagem</button></div></details>`; };
     // Destinations visited 2+ times (e.g. Rio) get their own collapsible section.
     const cityOf = (t) => (t.destination || "").split(",")[0].trim().toLowerCase();
     const byCity = {};
@@ -381,8 +434,8 @@ const views = {
       const nf = its.filter((x) => x.kind === "flight").length;
       return `<details class="visit"${first ? " open" : ""}><summary><span class="emoji" style="--c:var(--viagens)">${nf ? "✈️" : "🗓️"}</span>
           <div><div class="when">${esc(range(t))}</div><div class="n">${nf ? nf + (nf === 1 ? " voo" : " voos") : "sem voos ainda"}${its.length > nf ? " · " + (its.length - nf) + " reserva" + (its.length - nf > 1 ? "s" : "") : ""}</div></div>
-          <span class="tag">${esc(countdown(t))}</span></summary>
-        <div class="body">${its.length ? its.map(flightRow).join("") : `<p class="empty">Nenhum voo cadastrado.</p>`}
+          <span class="tag">${esc(countdown(t))}${WX[t.id] && WX[t.id][0] ? `<span class="wxmini">${WMO(WX[t.id][0].code)[0]} ${WX[t.id][0].hi}°</span>` : ""}</span></summary>
+        <div class="body">${WX[t.id] ? `<div class="wxlight">${wxStrip(WX[t.id])}</div>` : ""}${its.length ? its.map(flightRow).join("") : `<p class="empty">Nenhum voo cadastrado.</p>`}
           ${t.notes ? `<div class="times" style="margin-top:6px">${esc(t.notes)}</div>` : ""}
           <button class="ghost edit" ${rowAttr("trip", t)}>Ver ou editar viagem</button></div></details>`;
     };
@@ -465,6 +518,8 @@ const views = {
       <section><h2>${chip("mais", "🤖")}Conectar AIs</h2>
       <p class="meta">Claude e ChatGPT: conector personalizado com esta URL (troque pela chave da AI):</p><code>${location.origin}/mcp/${esc(KEY)}</code>
       <p class="meta" style="margin-top:12px">Instinct, Muse e outras AIs que abrem links: mande este manual:</p><code>${location.origin}/api/help</code></section>
+      <section><h2>${chip("mais", "🔗")}Link do VizionApp</h2><code>${location.origin}</code>
+        <p class="meta" style="margin-top:12px">No Calendário do iPhone: Ajustes › Apps › Calendário › Contas › Adicionar Conta › Outra › Calendário Assinado, e cole:</p><code>${location.origin}/calendar.ics?key=${esc(KEY)}</code></section>
       <section><h2>${chip("mais", "📱")}Este aparelho</h2><button class="ghost" onclick="localStorage.removeItem('key');location.reload()">Sair</button></section>`;
   },
 };
@@ -476,6 +531,36 @@ function eventRow(e) {
   return `<div class="row" ${rowAttr("event", e)}><div class="emoji" style="--c:var(--agenda);flex-direction:column;line-height:1;font-size:15px;font-weight:750;color:var(--agenda)">${d.getDate()}<span style="font-size:9px;font-weight:600;text-transform:uppercase">${WD[d.getDay()]}</span></div>
     <div class="grow">${esc(e.title)}<div class="meta">${esc([dayDiff(e.start) <= 1 ? fmtDate(e.start).split(" ")[0] : "", t, e.location].filter(Boolean).join(" · "))}</div></div></div>`;
 }
+const MONEY = { off: 0, cat: null, src: null, day: null, q: "" };
+const PAYK = { xp: "💳 Cartão XP", pai: "💳 Cartão do pai", pix: "⚡ Pix", debit: "🏧 Débito", outro: "✍️ Lançado pelas AIs" };
+const sum = (xs) => xs.reduce((a, e) => a + e.amount, 0);
+const short = (v) => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1).replace(".", ",") + "k" : String(Math.round(v));
+const payKind = (e) => e.source === "cartao_pai" ? "pai" : e.payment === "pix" ? "pix" : e.payment === "debit" ? "debit" : e.source === "openfinance_xp" ? "xp" : "outro";
+function merchant(d) {
+  const s = String(d || "").replace(/\s*\(.*?\)\s*/g, " ").trim();
+  const R = [[/^ifd\*|ifood/i, "iFood"], [/uber/i, "Uber"], [/^99\b|^99\*/i, "99"], [/expresso box/i, "Expresso Box"], [/latam/i, "LATAM"], [/^gol\b/i, "GOL"], [/american/i, "American Airlines"],
+    [/anthropic|claude/i, "Claude"], [/openai|chatgpt/i, "ChatGPT"], [/^iof/i, "IOF"], [/booking/i, "Booking.com"], [/b b lanches/i, "B B Lanches"], [/zig\*baronesa/i, "Baronesa"], [/pvm|mensalista|npkmen/i, "Estacionamento mensal"], [/allpark/i, "Allpark"]];
+  for (const [re, n] of R) if (re.test(s)) return n;
+  let x = s.replace(/^(pix para|ec|mp|pb|br1|dl|pg|zig|netcred)\s*\*?\s*/i, "").replace(/^[a-z0-9]{1,4}\*/i, "").replace(/\s*-ct$/i, "").trim();
+  x = x.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+  return x.length > 26 ? x.slice(0, 26) + "…" : x || "Outros";
+}
+function group(xs, fn) { const g = {}; for (const e of xs) { const k = fn(e); (g[k] ||= [k, 0, 0]); g[k][1] += e.amount; g[k][2]++; } return Object.values(g).sort((a, b) => b[1] - a[1]); }
+function expRows(xs) {
+  return list(xs, (e) => `<div class="row" ${rowAttr("expense", e)}><div class="emoji" style="--c:${cat(e.category)[1]}">${cat(e.category)[0]}</div><div class="grow">${esc(merchant(e.description))}<div class="meta">${esc([fmtDate(e.date), (PAYK[payKind(e)] || "").replace(/^\S+ /, ""), merchant(e.description) !== e.description ? e.description : ""].filter(Boolean).join(" · "))}</div></div><div class="amt">${money(e.amount, e.currency)}</div></div>`, "Nada aqui.");
+}
+function fillExpList() {
+  const el = document.getElementById("explist"); if (!el) return;
+  const M = MONEY, now = new Date(), mk = new Date(now.getFullYear(), now.getMonth() + M.off, 1).toLocaleDateString("en-CA").slice(0, 7);
+  const q = M.q.trim().toLowerCase();
+  const xs = Object.entries(ROWS).filter(([k]) => k.startsWith("expense:")).map(([, e]) => e)
+    .filter((e) => (!e.currency || e.currency === "BRL") && (!M.cat || (e.category || "other") === M.cat) && (!M.src || payKind(e) === M.src))
+    .filter((e) => q ? [e.description, merchant(e.description), cat(e.category)[2], e.date, String(e.amount)].join(" ").toLowerCase().includes(q) : e.date.startsWith(mk))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
+  const byD = {}; for (const e of xs) (byD[e.date.slice(0, 10)] ||= []).push(e);
+  el.innerHTML = (q ? `<p class="meta">${xs.length} resultados em 12 meses · ${money(sum(xs))}</p>` : "") + (xs.length ? Object.entries(byD).slice(0, 60).map(([d, es]) => `<div class="dayhead"><span>${esc(fmtDate(d))}</span><span>${money(sum(es))}</span></div>${expRows(es)}`).join("") : `<p class="empty">Nada encontrado.</p>`);
+}
+function moneySearch(t) { MONEY.q = t; const i = document.getElementById("msearch"); if (i) { i.value = t; i.scrollIntoView({ behavior: "smooth", block: "start" }); } fillExpList(); }
 function topicRows(topics) {
   return list(topics, (t) => `
     <div class="row" ${rowAttr("topic", t)}><input type="checkbox" class="chk" style="--c:var(--topicos)" data-topic="${t.id}"><div class="grow">${esc(t.text)}${t.person ? `<div class="meta">com ${esc(t.person)}</div>` : ""}</div></div>`, "Nada pendente.");
