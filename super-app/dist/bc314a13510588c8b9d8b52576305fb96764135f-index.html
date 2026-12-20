@@ -32,7 +32,7 @@ section,.card{background:var(--card);border-radius:20px;margin:12px 0;padding:14
 section:nth-child(2){animation-delay:.04s}section:nth-child(3){animation-delay:.08s}section:nth-child(4){animation-delay:.12s}section:nth-child(5){animation-delay:.16s}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 6px;font-weight:650;display:flex;align-items:center;gap:8px}
-.chip{width:24px;height:24px;border-radius:8px;display:inline-grid;place-items:center;font-size:13px;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c)}
+.chip{width:26px;height:26px;border-radius:8px;display:inline-grid;place-items:center;font-size:13px;flex:none;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c)}
 .row{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);cursor:pointer;transition:opacity .25s,transform .25s}
 .row:first-of-type{border-top:0}
 .row:active{opacity:.6}
@@ -59,7 +59,7 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute
 .tile .k{font-size:12px;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:6px}
 .tile .v{font-size:21px;font-weight:750;margin-top:6px;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile .s{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tile::after{content:"";position:absolute;right:-18px;bottom:-18px;width:60px;height:60px;border-radius:50%;background:var(--c);opacity:.12}
+.tile .k .ico{color:var(--c)}
 /* bars */
 .bar{height:10px;border-radius:5px;background:var(--soft);overflow:hidden;margin-top:6px}
 .bar i{display:block;height:100%;border-radius:5px;background:var(--c);transform-origin:left;animation:grow .7s cubic-bezier(.2,.8,.2,1) both}
@@ -107,7 +107,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 .seg button{background:var(--card);color:var(--ink);box-shadow:var(--shadow);padding:7px 12px;border-radius:99px;font-size:14px;white-space:nowrap;font-weight:550}
 .seg button[aria-pressed=true]{background:var(--c,var(--violet));color:#fff}
 .wx{display:flex;gap:6px;margin-top:10px;overflow-x:auto}.wx div{flex:none;min-width:46px;background:#ffffff26;border-radius:12px;padding:6px 4px;display:flex;flex-direction:column;align-items:center;font-size:12px;color:#fff}.wx b{font-size:18px;line-height:1.3}.wx small{opacity:.85}
-.flightcard{background:linear-gradient(135deg,#0c4a6e,#0891b2);color:#fff;cursor:pointer}.flightcard .meta{color:#e0f2fe}.flightcard .tag{background:#ffffff2e;color:#fff}
+.flightcard{background:linear-gradient(135deg,#0c4a6e,#0891b2);color:#fff;cursor:pointer}.flightcard .meta{color:#e0f2fe}.flightcard .tag{background:#ffffff26;color:#fff;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:650}
 .fc-top{display:flex;justify-content:space-between;align-items:center;font-weight:650;font-size:14px}
 .fc-route{display:flex;align-items:center;gap:10px;margin:10px 0 6px;font-size:30px;letter-spacing:1px}.fc-route i{flex:1;height:2px;background:repeating-linear-gradient(90deg,#fff 0 6px,transparent 6px 12px);position:relative}.fc-route i::after{content:"✈";position:absolute;left:50%;top:-12px;font-size:16px;font-style:normal}
 .mnav{display:flex;align-items:center;gap:10px;font-weight:650;margin-bottom:4px}.mnav button{background:#ffffff2e;color:#fff;border:0;border-radius:10px;width:34px;height:34px;font-size:20px;padding:0}.mnav button[disabled]{opacity:.35}
@@ -140,7 +140,14 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 .hours div{flex:none;min-width:50px;border-radius:14px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;background:var(--soft)}
 .hours div.rain{background:color-mix(in srgb,#2563eb 16%,var(--soft))}.hours div.now{box-shadow:inset 0 0 0 2px var(--hoje)}
 .hours b{font-size:20px;line-height:1.25}.hours em{font-style:normal;font-weight:650;font-variant-numeric:tabular-nums}.hours small{color:#2563eb;font-weight:650;min-height:14px}
-.wxsum{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:14px;margin:0 2px 10px;color:var(--ink)}.wxsum span{white-space:nowrap}
+.wxnow{display:flex;align-items:center;gap:14px;margin:2px 0 12px}.wxnow .t{font-size:44px;font-weight:300;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}.wxnow .c{font-size:15px;font-weight:650;text-transform:capitalize}.wxnow .r{font-size:13px;color:var(--muted);margin-top:2px}
+.wxstats{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:14px;margin-bottom:12px}.wxstats div{padding:8px 6px;text-align:center;border-left:1px solid var(--line)}.wxstats div:first-child{border-left:0}.wxstats span{display:flex;align-items:center;justify-content:center;gap:4px;font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}.wxstats b{display:block;font-size:14px;font-weight:650;margin-top:3px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hours div{background:transparent}.hours div.rain{background:color-mix(in srgb,#3b82f6 12%,transparent)}.hours span{font-size:12px;color:var(--muted);font-weight:600}.hours div.now span{color:var(--hoje)}
+.todo-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}.todo-row:first-of-type{border-top:0}.todo-row .ring0{width:20px;height:20px;border-radius:50%;border:2px solid color-mix(in srgb,var(--todos) 60%,var(--muted));flex:none}
+.badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;white-space:nowrap;letter-spacing:.02em}.badge.red{background:#ef44441f;color:#ef4444}.badge.amber{background:#f59e0b1f;color:#d97706}.badge.blue{background:color-mix(in srgb,var(--viagens) 14%,transparent);color:var(--viagens)}.badge.gray{background:var(--soft);color:var(--muted)}
+.ibox{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--c,#888) 13%,transparent);color:var(--c,#888)}
+.eta{text-align:right;flex:none}.eta .meta{font-size:12px;margin-top:3px}
+.secthead{display:flex;align-items:center;gap:8px}.secthead .more{margin-left:auto;display:flex;align-items:center;gap:2px;font-size:12px;color:var(--muted);text-transform:none;letter-spacing:0;font-weight:600}
 .wxmini{font-size:13px;color:var(--muted);margin-left:6px}
 .months{height:96px}.months em{font-style:normal;font-size:11px;color:var(--muted)}
 .cal .calhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.cal .calhead h2{text-transform:none;font-size:16px;color:var(--ink);letter-spacing:0}
@@ -228,7 +235,53 @@ function fmtDate(s) {
 }
 const money = (v, c = "BRL") => new Intl.NumberFormat("pt-BR", { style: "currency", currency: c || "BRL", maximumFractionDigits: Math.abs(v) >= 1000 ? 0 : 2 }).format(v);
 const list = (rows, fn, empty) => rows.length ? rows.map(fn).join("") : `<p class="empty">${empty}</p>`;
-const chip = (c, e) => `<span class="chip" style="--c:var(--${c})">${e}</span>`;
+// Line icons (24px grid, stroke = currentColor). Section chips map their emoji to one of these.
+const IC = {
+  check: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  truck: '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
+  box: '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>',
+  wallet: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/>',
+  cake: '<path d="M4 20h16v-7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2zM4 15c2 1.5 4 1.5 5.3 0 1.4 1.5 4 1.5 5.4 0 1.3 1.5 3.3 1.5 5.3 0M12 11V7"/><path d="M12 3.5c.8.9.8 1.9 0 2.5-.8-.6-.8-1.6 0-2.5z"/>',
+  chat: '<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4A8 8 0 1 1 20 12z"/>',
+  cloud: '<path d="M7 18h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 7 9.5 4.3 4.3 0 0 0 7 18z"/>',
+  plane: '<path d="M10.5 13.5 4 11l1.5-1.5 7 1 4-4a2 2 0 0 1 3 3l-4 4 1 7L16 22l-2.5-6.5L10 19v2.5L8.5 23 7 19l-4-1.5L4.5 16H7z"/>',
+  trend: '<path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/>',
+  card: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/>',
+  bars: '<path d="M5 20V11M12 20V5M19 20v-6"/>',
+  store: '<path d="M4 9.5 5.5 4h13L20 9.5M4 9.5h16M4 9.5c0 1.6 1.3 2.5 2.7 2.5s2.6-.9 2.6-2.5c0 1.6 1.2 2.5 2.7 2.5s2.7-.9 2.7-2.5c0 1.6 1.2 2.5 2.6 2.5S20 11.1 20 9.5M5.5 12v8h13v-8"/>',
+  receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
+  pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  bag: '<path d="M5 8h14l-1 12H6zM9 8V6.5a3 3 0 0 1 6 0V8"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+  sunrise: '<path d="M4 18h16M7 18a5 5 0 0 1 10 0M12 4v5M9.5 6.5 12 4l2.5 2.5M4.5 13l1.4.8M19.5 13l-1.4.8"/>',
+  sunset: '<path d="M4 18h16M7 18a5 5 0 0 1 10 0M12 4v5M9.5 6.5 12 9l2.5-2.5M4.5 13l1.4.8M19.5 13l-1.4.8"/>',
+  drop: '<path d="M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11z"/>',
+  uv: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21"/>',
+  chev: '<path d="m9 6 6 6-6 6"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+};
+const ico = (n, sz = 18, sw = 1.8) => `<svg class="ico" width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n] || ""}</svg>`;
+const EMO2IC = { "✅": "check", "📅": "calendar", "🗓️": "calendar", "🚚": "truck", "📦": "box", "💰": "wallet", "🎂": "cake", "💬": "chat", "🌦️": "cloud", "✈️": "plane", "📈": "trend", "💳": "card", "📊": "bars", "🏪": "store", "🧾": "receipt", "📍": "pin", "🔗": "link", "🛍️": "bag", "🛒": "bag" };
+const chip = (c, e) => `<span class="chip" style="--c:var(--${c})">${EMO2IC[e] ? ico(EMO2IC[e], 15, 2) : e}</span>`;
+// Weather glyphs drawn in color (sun yellow, cloud grey, rain blue) instead of emoji.
+function wxIcon(code, day = 1, sz = 28) {
+  const sun = `<g stroke="#f59e0b" fill="#fbbf24"><circle cx="12" cy="12" r="4.2"/><path fill="none" stroke-width="1.8" stroke-linecap="round" d="M12 3v1.8M12 19.2V21M3 12h1.8M19.2 12H21M5.6 5.6l1.3 1.3M17.1 17.1l1.3 1.3M5.6 18.4l1.3-1.3M17.1 6.9l1.3-1.3"/></g>`;
+  const moon = `<path d="M15.5 4.5a7.5 7.5 0 1 0 4 12.6A6.5 6.5 0 0 1 15.5 4.5z" fill="#c7d2fe" stroke="#a5b4fc" stroke-width="1.2"/>`;
+  const cloud = (x = 0, y = 0, f = "#cbd5e1") => `<path transform="translate(${x} ${y})" d="M7.5 19h9.5a3.8 3.8 0 0 0 .4-7.6A5.2 5.2 0 0 0 7.4 10.6 4.2 4.2 0 0 0 7.5 19z" fill="${f}" stroke="#94a3b8" stroke-width="1.1"/>`;
+  const rain = `<path d="M9 20.5l-1 2M13 20.5l-1 2M17 20.5l-1 2" stroke="#3b82f6" stroke-width="1.8" stroke-linecap="round"/>`;
+  const bolt = `<path d="M13 17.5l-2 3h2.5l-1.5 3" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const half = (g) => `<g transform="translate(-3 -4) scale(.8)">${g}</g>`;
+  let b;
+  if (code === 0) b = day ? sun : moon;
+  else if (code <= 2) b = half(day ? sun : moon) + cloud(1.5, 0);
+  else if (code === 3) b = cloud(0, -1);
+  else if (code <= 48) b = cloud(0, -2) + `<path d="M5 21h14M7 23h10" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round"/>`;
+  else if (code >= 95) b = cloud(0, -3, "#94a3b8") + rain + bolt;
+  else b = cloud(0, -3) + rain;
+  return `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" aria-hidden="true">${b}</svg>`;
+}
 const rowAttr = (type, r) => `data-open="${type}:${r.id}"`;
 
 const CAT = { restaurant: ["🍽️", "#0d9488", "restaurantes"], food: ["🛒", "#22c55e", "mercado"], transport: ["🚕", "#3b82f6", "transporte"], travel: ["✈️", "#0891b2", "viagens"], home: ["🏠", "#14b8a6", "casa"],
@@ -287,20 +340,19 @@ function dayWeather(w) {
   const hs = H.time.slice(i0, end).map((t, k) => ({ h: Number(t.slice(11, 13)), code: H.weather_code[i0 + k], temp: Math.round(H.temperature_2m[i0 + k]), p: H.precipitation_probability[i0 + k] ?? 0, day: H.is_day[i0 + k] }));
   const wet = (x) => x.p >= 50 || x.code >= 51;
   const spells = []; for (const x of hs) { const l = spells[spells.length - 1]; if (wet(x)) { if (l && l.to === x.h - 1 + (x.h === 0 ? 24 : 0)) { l.to = x.h; l.p = Math.max(l.p, x.p); } else spells.push({ from: x.h, to: x.h, p: x.p }); } }
-  const icon = (x) => x.day ? WMO(x.code)[0] : x.code <= 2 ? "🌙" : WMO(x.code)[0];
-  const d = w.daily, hm = (t) => t ? t.slice(11, 16) : "";
-  const sum = [
-    `<span>${WMO(d.weather_code[0])[0]} ${esc(WMO(d.weather_code[0])[1])}, ${Math.round(d.temperature_2m_max[0])}°/${Math.round(d.temperature_2m_min[0])}°</span>`,
-    spells.length ? `<span>☔ chuva ${spells.slice(0, 2).map((r) => r.from === r.to ? `às ${r.from}h` : `das ${r.from}h às ${(r.to + 1) % 24}h`).join(" e ")} (${Math.max(...spells.map((r) => r.p))}%)</span>` : `<span>🌂 sem chuva prevista</span>`,
-    `<span>🌅 ${hm(d.sunrise[0])} · 🌇 ${hm(d.sunset[0])}</span>`,
-    d.uv_index_max && d.uv_index_max[0] >= 6 ? `<span>🧴 UV ${Math.round(d.uv_index_max[0])}</span>` : "",
-  ].join("");
-  return `<div class="wxsum">${sum}</div><div class="hours">${hs.map((x, k) => `<div class="${wet(x) ? "rain" : ""}${k === 0 ? " now" : ""}"><span>${k === 0 ? "agora" : x.h + "h"}</span><b>${icon(x)}</b><em>${x.temp}°</em><small>${x.p >= 20 ? x.p + "%" : ""}</small></div>`).join("")}</div>`;
+  const d = w.daily, hm = (t) => t ? t.slice(11, 16) : "—", cur = w.current || {}, c0 = cur.weather_code ?? hs[0]?.code ?? d.weather_code[0];
+  const uv = d.uv_index_max ? Math.round(d.uv_index_max[0]) : null, uvW = uv == null ? "" : uv >= 8 ? "muito alto" : uv >= 6 ? "alto" : uv >= 3 ? "moderado" : "baixo";
+  const rainTxt = spells.length ? spells.slice(0, 2).map((r) => `${r.from}h–${(r.to + 1) % 24}h`).join(", ") : "sem chuva";
+  const maxP = spells.length ? Math.max(...spells.map((r) => r.p)) : Math.max(0, ...hs.map((x) => x.p));
+  return `<div class="wxnow">${wxIcon(c0, hs[0] ? hs[0].day : 1, 52)}<div class="t">${Math.round(cur.temperature_2m ?? hs[0]?.temp ?? 0)}°</div>
+      <div><div class="c">${esc(WMO(d.weather_code[0])[1])}</div><div class="r">Máx ${Math.round(d.temperature_2m_max[0])}° · Mín ${Math.round(d.temperature_2m_min[0])}°${cur.apparent_temperature != null ? ` · Sensação ${Math.round(cur.apparent_temperature)}°` : ""}</div></div></div>
+    <div class="wxstats"><div><span>${ico("drop", 12, 2.2)}Chuva</span><b>${esc(rainTxt)}</b>${spells.length ? `<small class="meta">${maxP}%</small>` : ""}</div><div><span>${ico("sunrise", 12, 2.2)}Nascer</span><b>${hm(d.sunrise[0])}</b></div><div><span>${ico("sunset", 12, 2.2)}Pôr</span><b>${hm(d.sunset[0])}</b></div><div><span>${ico("uv", 12, 2.2)}UV</span><b>${uv ?? "—"}</b>${uv != null ? `<small class="meta">${uvW}</small>` : ""}</div></div>
+    <div class="hours">${hs.map((x, k) => `<div class="${wet(x) ? "rain" : ""}${k === 0 ? " now" : ""}"><span>${k === 0 ? "Agora" : x.h + "h"}</span>${wxIcon(x.code, x.day, 26)}<em>${x.temp}°</em><small>${x.p >= 20 ? x.p + "%" : ""}</small></div>`).join("")}</div>`;
 }
 // Recovery, strain and sleep at the top of Hoje (Muse sends them every morning).
 function bodyCard(rows) {
   const t = new Date().toLocaleDateString("en-CA"), r = (rows || []).slice().sort((a, b) => b.date.localeCompare(a.date)), h = r[0];
-  const head = `<div class="bc-top"><b>${greet()} 👋</b><span>${h ? (h.date === t ? "hoje" : "de " + esc(fmtDate(h.date))) : ""}</span></div>`;
+  const head = `<div class="bc-top"><b>${greet()}</b><span>${h ? (h.date === t ? "hoje" : "de " + esc(fmtDate(h.date))) : ""}</span></div>`;
   if (!h) return `<section class="body-card">${head}<div class="bc-empty">Recovery, strain e sono aparecem aqui quando o Muse mandar os números do dia.</div></section>`;
   const rc = (v) => v == null ? "#64748b" : v >= 67 ? "#22c55e" : v >= 34 ? "#eab308" : "#ef4444";
   const ring = (p, c, big, small, lbl) => `<div class="ring"><div class="dial" style="--p:${Math.max(0, Math.min(100, p || 0))};--rc:${c}"><div><b>${big}</b><small>${small}</small></div></div><div class="lbl">${lbl}</div></div>`;
@@ -344,24 +396,26 @@ const views = {
       trip ? `${trip.name} ${countdown(trip)}` : ""].filter(Boolean);
     const TODOS_HOJE = (() => { const td = keep("todo", s.todos || []), tt = new Date().toLocaleDateString("en-CA");
         const now = td.filter((x) => (x.due && x.due.slice(0, 10) <= tt) || (x.list === "diario" && !x.due)), rest = td.filter((x) => !now.includes(x));
-        return td.length ? `<section><h2 data-go="todos" style="cursor:pointer">${chip("todos", "✅")}To-dos<span class="meta" style="margin-left:auto">${now.length ? now.length + " hoje · " : ""}${rest.length} ${rest.length === 1 ? "geral" : "gerais"} ›</span></h2>${(now.length ? now : rest.slice(0, 3)).map((x) => `<div class="row" data-go="todos" style="cursor:pointer"><div class="emoji" style="--c:var(--todos)">${x.priority && PRIO[x.priority] ? PRIO[x.priority] : "☐"}</div><div class="grow">${esc(x.text)}</div>${x.due && dayDiff(x.due.slice(0, 10)) <= 0 ? `<div class="when soon">${dayDiff(x.due.slice(0, 10)) < 0 ? "atrasado" : "hoje"}</div>` : `<div class="meta">›</div>`}</div>`).join("")}</section>` : ""; })();
+        const show = (now.length ? now : rest).slice(0, 5);
+        const badge = (x) => { const dd = x.due ? dayDiff(x.due.slice(0, 10)) : null;
+          return dd !== null && dd < 0 ? `<span class="badge red">Atrasado</span>` : dd === 0 ? `<span class="badge amber">Hoje</span>` : x.priority === "alta" ? `<span class="badge red">Alta</span>` : dd !== null && dd <= 7 ? `<span class="badge gray">${esc(fmtDate(x.due.slice(0, 10)))}</span>` : ""; };
+        return td.length ? `<section><h2 class="secthead" data-go="todos" style="cursor:pointer">${chip("todos", "✅")}To-dos<span class="more">${now.length ? now.length + " hoje · " : ""}${rest.length} ${rest.length === 1 ? "geral" : "gerais"}${ico("chev", 14, 2.2)}</span></h2>${show.map((x) => `<div class="todo-row" data-go="todos"><span class="ring0"></span><div class="grow">${esc(x.text)}</div>${badge(x)}</div>`).join("")}${td.length > show.length ? `<div class="meta" data-go="todos" style="cursor:pointer;padding-top:6px">+ ${td.length - show.length} na aba To-dos</div>` : ""}</section>` : ""; })();
     return `
       ${bodyCard(s.health)}
-      ${wxNow && wxNow.hourly ? `<section><h2>${chip("hoje", "🌦️")}Tempo hoje em São Paulo</h2>${dayWeather(wxNow)}</section>` : ""}
+      ${wxNow && wxNow.hourly ? `<section><h2>${chip("hoje", "🌦️")}Tempo · São Paulo</h2>${dayWeather(wxNow)}</section>` : ""}
       ${TODOS_HOJE}
-      ${bits.length ? `<p class="meta" style="margin:0 4px 10px">${esc(bits.join(" · "))}</p>` : ""}
       ${fl ? (() => { const d = dayDiff(fl.start); const tr = s.trips.find((t) => t.id === fl.trip_id);
         return `<section class="flightcard" ${rowAttr("trip_item", fl)}><div class="fc-top"><span>✈️ Próximo voo</span><span class="tag">${d === 0 ? "hoje" : d === 1 ? "amanhã" : "em " + d + " dias"}</span></div>
           <div class="fc-route"><b>${esc(fl.origin || (fl.title.match(/[A-Z]{3}/g) || [])[0] || "")}</b><i></i><b>${esc(fl.destination || (fl.title.match(/[A-Z]{3}/g) || [])[1] || "")}</b></div>
-          <div class="meta">${esc([fmtDate(fl.start.slice(0, 10)), fl.start.slice(11, 16), [fl.airline, fl.flight_no].filter(Boolean).join(" ") || fl.title, fl.confirmation && "cód. " + fl.confirmation, fl.seat && "assento " + fl.seat, tr && tr.name].filter(Boolean).join(" · "))}</div>
+          <div class="meta">${esc([fmtDate(fl.start.slice(0, 10)), fl.start.slice(11, 16), [fl.airline, fl.flight_no].filter(Boolean).join(" ") || fl.title, /^[A-Z0-9]{5,8}$/.test(fl.confirmation || "") && "reserva " + fl.confirmation, fl.seat && "assento " + fl.seat].filter(Boolean).join(" · "))}</div>
           ${d <= 1 && d >= 0 ? `<div class="meta" style="margin-top:4px">${Math.max(0, Math.round((new Date(fl.start) - Date.now()) / 36e5))} h para embarcar</div>` : ""}</section>`; })() : ""}
-      ${coming.length ? `<section><h2>${chip("compras", "🚚")}Encomendas</h2>${coming.slice(0, 4).map((i) => { const d = i.eta ? dayDiff(i.eta) : null;
-        return `<div class="row" ${rowAttr("shopping", i)}><div class="emoji" style="--c:var(--compras)">${/caminho/i.test(i.status) ? "🚚" : "📦"}</div><div class="grow">${esc(i.item)}<div class="meta">${esc([i.store, i.status].filter(Boolean).join(" · "))}</div></div><div class="when ${d !== null && d <= 1 ? "soon" : ""}">${d === null ? "" : d === 0 ? "hoje" : d === 1 ? "amanhã" : d > 1 ? "em " + d + " d" : "atrasado"}</div></div>`; }).join("")}</section>` : ""}
+      ${coming.length ? `<section><h2 class="secthead">${chip("compras", "🚚")}Encomendas<span class="more" data-go="compras" style="cursor:pointer">${coming.length} ${coming.length === 1 ? "aberta" : "abertas"}${ico("chev", 14, 2.2)}</span></h2>${coming.slice(0, 4).map((i) => { const d = i.eta ? dayDiff(i.eta) : null, moving = /caminho/i.test(i.status || "");
+        return `<div class="row" ${rowAttr("shopping", i)}><div class="ibox" style="--c:var(--compras)">${ico(moving ? "truck" : "box", 18)}</div><div class="grow">${esc(i.item)}<div class="meta">${esc([i.store, moving ? "a caminho" : "pedido feito"].filter(Boolean).join(" · "))}</div></div><div class="eta">${d === null ? `<span class="badge gray">sem data</span>` : `<span class="badge ${d < 0 ? "red" : d <= 1 ? "amber" : "blue"}">${d < 0 ? "Atrasado" : d === 0 ? "Hoje" : d === 1 ? "Amanhã" : "Em " + d + " dias"}</span><div class="meta">${esc(fmtDate(i.eta))}</div>`}</div></div>`; }).join("")}</section>` : ""}
       <div class="tiles">
-        <div class="tile" style="--c:var(--dinheiro)" data-go="dinheiro"><div class="k">💰 Gastos do mês</div><div class="v">${money(brl ? brl.total : 0)}</div><div class="s">${brl ? brl.n : 0} despesas</div></div>
-        <div class="tile" style="--c:var(--agenda)" data-go="agenda"><div class="k">📅 Próximo</div><div class="v">${next ? esc(fmtDate(next.start.slice(0, 10))) : "—"}</div><div class="s">${next ? esc((next.start.length > 10 ? next.start.slice(11, 16) + " · " : "") + next.title) : "nada marcado"}</div></div>
-        <div class="tile" style="--c:var(--viagens)" data-go="viagens"><div class="k">${trip ? tripEmoji(trip) : "🧳"} Viagem</div><div class="v">${trip ? esc(countdown(trip)) : "—"}</div><div class="s">${trip ? esc(trip.name) : "nenhuma planejada"}</div><div class="s" id="tripwx"></div></div>
-        <div class="tile" style="--c:var(--compras)" data-go="compras"><div class="k">🛍️ Para comprar</div><div class="v">${shop.length} ${shop.length === 1 ? "item" : "itens"}</div><div class="s">${shop[0] ? esc(shop.slice(0, 3).map((i) => i.item).join(", ")) : "lista vazia"}</div></div>
+        <div class="tile" style="--c:var(--dinheiro)" data-go="dinheiro"><div class="k">${ico("wallet", 14, 2)} Gastos do mês</div><div class="v">${money(brl ? brl.total : 0)}</div><div class="s">${brl ? brl.n : 0} despesas</div></div>
+        <div class="tile" style="--c:var(--agenda)" data-go="agenda"><div class="k">${ico("calendar", 14, 2)} Próximo</div><div class="v">${next ? esc(fmtDate(next.start.slice(0, 10))) : "—"}</div><div class="s">${next ? esc((next.start.length > 10 ? next.start.slice(11, 16) + " · " : "") + next.title) : "nada marcado"}</div></div>
+        <div class="tile" style="--c:var(--viagens)" data-go="viagens"><div class="k">${ico("plane", 14, 2)} Viagem</div><div class="v">${trip ? esc(countdown(trip)) : "—"}</div><div class="s">${trip ? esc(trip.name) : "nenhuma planejada"}</div><div class="s" id="tripwx"></div></div>
+        <div class="tile" style="--c:var(--compras)" data-go="compras"><div class="k">${ico("bag", 14, 2)} Para comprar</div><div class="v">${shop.length} ${shop.length === 1 ? "item" : "itens"}</div><div class="s">${shop[0] ? esc(shop.slice(0, 3).map((i) => i.item).join(", ")) : "lista vazia"}</div></div>
       </div>
       <section><h2>${chip("agenda", "📅")}Próximos 7 dias</h2>${list(s.events, (e) => eventRow(e), "Nada na agenda.")}</section>
       ${s.birthdays.length ? `<section><h2>${chip("pessoas", "🎂")}Aniversários</h2>${s.birthdays.map((p) => `
