@@ -40,6 +40,17 @@ export async function create(db: D1Database, type: string, input: Row, source: s
     }
   }
 
+  // One health row per day: a second send for the same date updates that day.
+  if (type === "health") {
+    data.date = String(data.date).slice(0, 10);
+    const same = (await db.prepare("SELECT * FROM health WHERE date = ?").bind(data.date).first()) as Row | null;
+    if (same) {
+      const set = Object.fromEntries(cols.filter((c) => c !== "date" && data[c] !== null).map((c) => [c, data[c]]));
+      const row = Object.keys(set).length ? await update(db, type, Number(same.id), set) : same;
+      return { row, duplicate: true, ...(ignored.length ? { ignored } : {}) };
+    }
+  }
+
   const where = cols.map((c) => (data[c] === null ? `${c} IS NULL` : `${c} = ?`)).join(" AND ");
   const vals = cols.filter((c) => data[c] !== null).map((c) => data[c]);
   const dup = await db
@@ -160,13 +171,14 @@ export async function summary(db: D1Database, days = 7) {
       .bind(t)
       .all(),
   ]);
-  const [recentExpenses, shopping, todos] = await Promise.all([
+  const [recentExpenses, shopping, todos, health] = await Promise.all([
     list(db, "expense", { from: addDays(t, -6), limit: 20 }),
     list(db, "shopping", { filters: { bought: 0 }, limit: 50 }),
     db
       .prepare("SELECT * FROM todos WHERE done = 0 OR (repeat = 'daily' AND done_at < ?) ORDER BY due IS NULL, due, created_at DESC LIMIT 50")
       .bind(t)
       .all(),
+    db.prepare("SELECT * FROM health WHERE date >= ? ORDER BY date DESC LIMIT 7").bind(addDays(t, -6)).all(),
   ]);
   return {
     today: t,
@@ -177,6 +189,7 @@ export async function summary(db: D1Database, days = 7) {
     trips: trips.results,
     shopping,
     todos: todos.results,
+    health: health.results,
   };
 }
 

@@ -77,6 +77,7 @@ function help(origin: string): string {
     `  Voo (ache o trip_id em /api/trip): ${origin}/api/add/trip_item?key=SUA_CHAVE&trip_id=3&kind=flight&title=LA%203944%20CGH%20→%20SDU&airline=LATAM&flight_no=LA3944&origin=CGH&destination=SDU&start=2026-12-25T07:30&end=2026-12-25T08:35&confirmation=MBOWSA&seat=4B`,
     `  Encomenda: ${origin}/api/add/shopping?key=SUA_CHAVE&item=Tênis%20Nike&status=a%20caminho&store=Netshoes&price=499.90&order_date=2026-12-18&eta=2026-12-23&order_no=12345&tracking=https://...&link=https://...`,
     `  Quando chegar: ${origin}/api/update/shopping/ID?key=SUA_CHAVE&status=entregue&delivered_at=2026-12-23`,
+    `  Saúde do dia (recovery, strain, sono; mesmo dia de novo atualiza): ${origin}/api/add/health?key=SUA_CHAVE&date=2026-12-20&recovery=67&strain=12.4&sleep_hours=7.3&sleep_performance=85&hrv=62&rhr=54`,
     `  Hotel: ${origin}/api/add/trip_item?key=SUA_CHAVE&trip_id=1&kind=hotel&title=Casa%20das%20Conchas&start=2026-12-30T14:00&end=2027-01-03T11:00&confirmation=6716505674&address=Caraíva`,
     "",
     "Ler:",

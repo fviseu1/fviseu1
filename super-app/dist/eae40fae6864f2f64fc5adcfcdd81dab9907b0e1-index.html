@@ -125,6 +125,22 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 .tripd{padding:0;overflow:hidden}.tripd>summary{list-style:none;cursor:pointer}.tripd>summary::-webkit-details-marker{display:none}
 .tripd>summary .chev{position:absolute;right:16px;bottom:14px;font-size:18px;transition:transform .25s}.tripd[open]>summary .chev{transform:rotate(180deg)}
 .wxlight .wx div{background:color-mix(in srgb,var(--viagens) 14%,transparent);color:var(--ink)}.wxlight .wx{margin:4px 0 8px}
+.body-card{background:linear-gradient(150deg,#0b1220,#13233b 60%,#0f3b4a);color:#fff;border-radius:24px;padding:18px 16px 16px;margin:10px 0 12px;box-shadow:0 10px 30px #0b122040;animation:rise .35s ease both}
+.body-card .bc-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.body-card .bc-top b{font-size:22px;font-weight:750;letter-spacing:-.02em}.body-card .bc-top span{font-size:13px;opacity:.7}
+.rings{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.ring{display:flex;flex-direction:column;align-items:center;gap:6px}
+.ring .dial{width:88px;height:88px;border-radius:50%;background:conic-gradient(var(--rc) calc(var(--p) * 1%),#ffffff1f 0);display:grid;place-items:center;transition:background .6s}
+.ring .dial div{width:72px;height:72px;border-radius:50%;background:#101b2e;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring .dial b{font-size:22px;font-weight:750;font-variant-numeric:tabular-nums;line-height:1}.ring .dial small{font-size:11px;opacity:.7;margin-top:2px}
+.ring .lbl{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;opacity:.8}
+.body-card .bc-meta{display:flex;justify-content:center;gap:14px;font-size:13px;opacity:.8;margin-top:12px;flex-wrap:wrap}
+.body-card .bc-empty{font-size:14px;opacity:.8;margin-top:10px;line-height:1.4}
+.spark{display:flex;align-items:flex-end;gap:4px;height:34px;margin-top:12px}.spark div{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;opacity:.75}.spark i{display:block;width:100%;border-radius:4px 4px 2px 2px;min-height:3px}
+.hours{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.hours::-webkit-scrollbar{display:none}
+.hours div{flex:none;min-width:50px;border-radius:14px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;background:var(--soft)}
+.hours div.rain{background:color-mix(in srgb,#2563eb 16%,var(--soft))}.hours div.now{box-shadow:inset 0 0 0 2px var(--hoje)}
+.hours b{font-size:20px;line-height:1.25}.hours em{font-style:normal;font-weight:650;font-variant-numeric:tabular-nums}.hours small{color:#2563eb;font-weight:650;min-height:14px}
+.wxsum{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:14px;margin:0 2px 10px;color:var(--ink)}.wxsum span{white-space:nowrap}
 .wxmini{font-size:13px;color:var(--muted);margin-left:6px}
 .months{height:96px}.months em{font-style:normal;font-size:11px;color:var(--muted)}
 .cal .calhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.cal .calhead h2{text-transform:none;font-size:16px;color:var(--ink);letter-spacing:0}
@@ -259,6 +275,45 @@ async function weather(lat, lon, from, to) {
     return (await fetch(`https://api.open-meteo.com/v1/forecast?${q}`)).json();
   });
 }
+async function hourly(lat, lon) {
+  return cached(`wxh:${lat.toFixed(2)},${lon.toFixed(2)}`, async () => (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,apparent_temperature&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max&forecast_days=2&timezone=America%2FSao_Paulo`)).json());
+}
+// Hours from now to midnight (at least 12), rain spells and the sun, in plain words.
+function dayWeather(w) {
+  if (!w || !w.hourly) return "";
+  const H = w.hourly, nowK = new Date().toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" }).slice(0, 13).replace(" ", "T");
+  let i0 = H.time.findIndex((t) => t.slice(0, 13) >= nowK); if (i0 < 0) i0 = 0;
+  const end = Math.max(i0 + 12, H.time.findIndex((t) => t.slice(0, 10) > nowK.slice(0, 10)));
+  const hs = H.time.slice(i0, end).map((t, k) => ({ h: Number(t.slice(11, 13)), code: H.weather_code[i0 + k], temp: Math.round(H.temperature_2m[i0 + k]), p: H.precipitation_probability[i0 + k] ?? 0, day: H.is_day[i0 + k] }));
+  const wet = (x) => x.p >= 50 || x.code >= 51;
+  const spells = []; for (const x of hs) { const l = spells[spells.length - 1]; if (wet(x)) { if (l && l.to === x.h - 1 + (x.h === 0 ? 24 : 0)) { l.to = x.h; l.p = Math.max(l.p, x.p); } else spells.push({ from: x.h, to: x.h, p: x.p }); } }
+  const icon = (x) => x.day ? WMO(x.code)[0] : x.code <= 2 ? "🌙" : WMO(x.code)[0];
+  const d = w.daily, hm = (t) => t ? t.slice(11, 16) : "";
+  const sum = [
+    `<span>${WMO(d.weather_code[0])[0]} ${esc(WMO(d.weather_code[0])[1])}, ${Math.round(d.temperature_2m_max[0])}°/${Math.round(d.temperature_2m_min[0])}°</span>`,
+    spells.length ? `<span>☔ chuva ${spells.slice(0, 2).map((r) => r.from === r.to ? `às ${r.from}h` : `das ${r.from}h às ${(r.to + 1) % 24}h`).join(" e ")} (${Math.max(...spells.map((r) => r.p))}%)</span>` : `<span>🌂 sem chuva prevista</span>`,
+    `<span>🌅 ${hm(d.sunrise[0])} · 🌇 ${hm(d.sunset[0])}</span>`,
+    d.uv_index_max && d.uv_index_max[0] >= 6 ? `<span>🧴 UV ${Math.round(d.uv_index_max[0])}</span>` : "",
+  ].join("");
+  return `<div class="wxsum">${sum}</div><div class="hours">${hs.map((x, k) => `<div class="${wet(x) ? "rain" : ""}${k === 0 ? " now" : ""}"><span>${k === 0 ? "agora" : x.h + "h"}</span><b>${icon(x)}</b><em>${x.temp}°</em><small>${x.p >= 20 ? x.p + "%" : ""}</small></div>`).join("")}</div>`;
+}
+// Recovery, strain and sleep at the top of Hoje (Muse sends them every morning).
+function bodyCard(rows) {
+  const t = new Date().toLocaleDateString("en-CA"), r = (rows || []).slice().sort((a, b) => b.date.localeCompare(a.date)), h = r[0];
+  const head = `<div class="bc-top"><b>${greet()} 👋</b><span>${h ? (h.date === t ? "hoje" : "de " + esc(fmtDate(h.date))) : ""}</span></div>`;
+  if (!h) return `<section class="body-card">${head}<div class="bc-empty">Recovery, strain e sono aparecem aqui quando o Muse mandar os números do dia.</div></section>`;
+  const rc = (v) => v == null ? "#64748b" : v >= 67 ? "#22c55e" : v >= 34 ? "#eab308" : "#ef4444";
+  const ring = (p, c, big, small, lbl) => `<div class="ring"><div class="dial" style="--p:${Math.max(0, Math.min(100, p || 0))};--rc:${c}"><div><b>${big}</b><small>${small}</small></div></div><div class="lbl">${lbl}</div></div>`;
+  const hrs = h.sleep_hours != null ? `${Math.floor(h.sleep_hours)}h${String(Math.round((h.sleep_hours % 1) * 60)).padStart(2, "0")}` : "—";
+  const meta = [h.hrv != null && `HRV ${Math.round(h.hrv)} ms`, h.rhr != null && `FC repouso ${Math.round(h.rhr)}`, h.notes && esc(h.notes)].filter(Boolean);
+  const last = r.slice(0, 7).reverse();
+  return `<section class="body-card">${head}<div class="rings">
+      ${ring(h.recovery, rc(h.recovery), h.recovery != null ? Math.round(h.recovery) + "%" : "—", "", "Recovery")}
+      ${ring(h.strain != null ? (h.strain / 21) * 100 : 0, "#38bdf8", h.strain != null ? h.strain.toFixed(1) : "—", "de 21", "Strain")}
+      ${ring(h.sleep_performance != null ? h.sleep_performance : h.sleep_hours != null ? (h.sleep_hours / 8) * 100 : 0, "#a78bfa", hrs, h.sleep_performance != null ? Math.round(h.sleep_performance) + "%" : "", "Sono")}</div>
+    ${meta.length ? `<div class="bc-meta">${meta.map((m) => `<span>${m}</span>`).join("")}</div>` : ""}
+    ${last.length > 1 ? `<div class="spark" aria-label="Recovery dos últimos dias">${last.map((x) => `<div><i style="height:${Math.max(3, (x.recovery || 0) * 0.24)}px;background:${rc(x.recovery)}"></i>${WD[new Date(x.date + "T12:00:00").getDay()]}</div>`).join("")}</div>` : ""}</section>`;
+}
 async function tripWeather(t) {
   try {
     const d = dayDiff(t.start_date); if (d > 15 || (t.end_date && dayDiff(t.end_date) < 0)) return null;
@@ -279,7 +334,7 @@ function greet() { const h = new Date().getHours(); return h < 5 ? "Boa noite" :
 const views = {
   async hoje() {
     const [s, flights, orders, wxNow] = await Promise.all([call("/api/summary?days=7"), get("trip_item", `kind=flight&from=${new Date().toLocaleDateString("en-CA")}&limit=20`).catch(() => []),
-      get("shopping", "limit=200").catch(() => []), weather(-23.55, -46.63).catch(() => null)]);
+      get("shopping", "limit=200").catch(() => []), hourly(-23.55, -46.63).catch(() => null)]);
     const fl = flights.filter((f) => f.start && new Date(f.start) > new Date()).sort((a, b) => a.start.localeCompare(b.start))[0];
     const coming = orders.filter((i) => /pedido|caminho/i.test(i.status || "")).sort((a, b) => String(a.eta || "9").localeCompare(String(b.eta || "9")));
     keep("event", s.events); keep("topic", s.topics); keep("trip", s.trips); keep("shopping", s.shopping || []); keep("person", s.birthdays);
@@ -287,9 +342,14 @@ const views = {
     const next = s.events[0], trip = s.trips.find((t) => !t.end_date || dayDiff(t.end_date) >= 0), shop = s.shopping || [];
     const bits = [s.events.length ? `${s.events.length} ${s.events.length === 1 ? "compromisso" : "compromissos"} na semana` : "semana livre na agenda",
       trip ? `${trip.name} ${countdown(trip)}` : ""].filter(Boolean);
+    const TODOS_HOJE = (() => { const td = keep("todo", s.todos || []), tt = new Date().toLocaleDateString("en-CA");
+        const now = td.filter((x) => (x.due && x.due.slice(0, 10) <= tt) || (x.list === "diario" && !x.due)), rest = td.filter((x) => !now.includes(x));
+        return td.length ? `<section><h2 data-go="todos" style="cursor:pointer">${chip("todos", "✅")}To-dos<span class="meta" style="margin-left:auto">${now.length ? now.length + " hoje · " : ""}${rest.length} ${rest.length === 1 ? "geral" : "gerais"} ›</span></h2>${(now.length ? now : rest.slice(0, 3)).map((x) => `<div class="row" data-go="todos" style="cursor:pointer"><div class="emoji" style="--c:var(--todos)">${x.priority && PRIO[x.priority] ? PRIO[x.priority] : "☐"}</div><div class="grow">${esc(x.text)}</div>${x.due && dayDiff(x.due.slice(0, 10)) <= 0 ? `<div class="when soon">${dayDiff(x.due.slice(0, 10)) < 0 ? "atrasado" : "hoje"}</div>` : `<div class="meta">›</div>`}</div>`).join("")}</section>` : ""; })();
     return `
-      <div class="hero"><div class="hi">${greet()} 👋</div><div class="line">${esc(bits.join(" · "))}</div>
-        ${wxNow && wxNow.current ? `<div class="line" style="margin-top:6px;font-size:15px">${WMO(wxNow.current.weather_code)[0]} São Paulo agora ${Math.round(wxNow.current.temperature_2m)}° · ${esc(WMO(wxNow.daily.weather_code[0])[1])}, ${Math.round(wxNow.daily.temperature_2m_max[0])}°/${Math.round(wxNow.daily.temperature_2m_min[0])}°${wxNow.daily.precipitation_probability_max[0] >= 40 ? ` · ☔ ${wxNow.daily.precipitation_probability_max[0]}%` : ""}</div>` : ""}</div>
+      ${bodyCard(s.health)}
+      ${wxNow && wxNow.hourly ? `<section><h2>${chip("hoje", "🌦️")}Tempo hoje em São Paulo</h2>${dayWeather(wxNow)}</section>` : ""}
+      ${TODOS_HOJE}
+      ${bits.length ? `<p class="meta" style="margin:0 4px 10px">${esc(bits.join(" · "))}</p>` : ""}
       ${fl ? (() => { const d = dayDiff(fl.start); const tr = s.trips.find((t) => t.id === fl.trip_id);
         return `<section class="flightcard" ${rowAttr("trip_item", fl)}><div class="fc-top"><span>✈️ Próximo voo</span><span class="tag">${d === 0 ? "hoje" : d === 1 ? "amanhã" : "em " + d + " dias"}</span></div>
           <div class="fc-route"><b>${esc(fl.origin || (fl.title.match(/[A-Z]{3}/g) || [])[0] || "")}</b><i></i><b>${esc(fl.destination || (fl.title.match(/[A-Z]{3}/g) || [])[1] || "")}</b></div>
@@ -303,9 +363,6 @@ const views = {
         <div class="tile" style="--c:var(--viagens)" data-go="viagens"><div class="k">${trip ? tripEmoji(trip) : "🧳"} Viagem</div><div class="v">${trip ? esc(countdown(trip)) : "—"}</div><div class="s">${trip ? esc(trip.name) : "nenhuma planejada"}</div><div class="s" id="tripwx"></div></div>
         <div class="tile" style="--c:var(--compras)" data-go="compras"><div class="k">🛍️ Para comprar</div><div class="v">${shop.length} ${shop.length === 1 ? "item" : "itens"}</div><div class="s">${shop[0] ? esc(shop.slice(0, 3).map((i) => i.item).join(", ")) : "lista vazia"}</div></div>
       </div>
-      ${(() => { const td = keep("todo", s.todos || []), tt = new Date().toLocaleDateString("en-CA");
-        const now = td.filter((x) => (x.due && x.due.slice(0, 10) <= tt) || (x.list === "diario" && !x.due)), rest = td.filter((x) => !now.includes(x));
-        return td.length ? `<section><h2 data-go="todos" style="cursor:pointer">${chip("todos", "✅")}To-dos<span class="meta" style="margin-left:auto">${now.length ? now.length + " hoje · " : ""}${rest.length} ${rest.length === 1 ? "geral" : "gerais"} ›</span></h2>${(now.length ? now : rest.slice(0, 3)).map((x) => `<div class="row" data-go="todos" style="cursor:pointer"><div class="emoji" style="--c:var(--todos)">${x.priority && PRIO[x.priority] ? PRIO[x.priority] : "☐"}</div><div class="grow">${esc(x.text)}</div>${x.due && dayDiff(x.due.slice(0, 10)) <= 0 ? `<div class="when soon">${dayDiff(x.due.slice(0, 10)) < 0 ? "atrasado" : "hoje"}</div>` : `<div class="meta">›</div>`}</div>`).join("")}</section>` : ""; })()}
       <section><h2>${chip("agenda", "📅")}Próximos 7 dias</h2>${list(s.events, (e) => eventRow(e), "Nada na agenda.")}</section>
       ${s.birthdays.length ? `<section><h2>${chip("pessoas", "🎂")}Aniversários</h2>${s.birthdays.map((p) => `
         <div class="row" ${rowAttr("person", p)}><div class="avatar" style="background:${hue(p.name)}">${esc(initials(p.name))}</div><div class="grow">${esc(p.name)}${p.turns ? ` <span class="meta">faz ${p.turns}</span>` : ""}</div><div class="when ${p.in_days <= 3 ? "soon" : ""}">${fmtDate(p.on)}</div></div>`).join("")}</section>` : ""}

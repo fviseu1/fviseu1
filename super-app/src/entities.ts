@@ -187,6 +187,26 @@ export const ENTITIES: Record<string, Entity> = {
     aliases: { title: "text", task: "text", tarefa: "text", name: "text", details: "notes", detalhes: "notes", description: "notes",
       date: "due", prazo: "due", tipo: "list", type: "list", prioridade: "priority" },
   },
+  health: {
+    table: "health",
+    label: "Saúde do dia",
+    desc: "Daily recovery, strain and sleep from the fitness tracker. One row per day: sending the same date again updates that day.",
+    fields: {
+      date: { type: "date", desc: "Day the numbers are for, YYYY-MM-DD (defaults to today). Sleep counts for the morning it ended." },
+      recovery: { type: "number", desc: "Recovery %, 0-100" },
+      strain: { type: "number", desc: "Strain, 0-21 (yesterday's total, or today's so far)" },
+      sleep_hours: { type: "number", desc: "Hours slept, decimal (7.5 = 7h30)" },
+      sleep_performance: { type: "number", desc: "Sleep performance %, 0-100" },
+      hrv: { type: "number", desc: "HRV in ms" },
+      rhr: { type: "number", desc: "Resting heart rate, bpm" },
+      notes: { type: "text", desc: "Anything else worth noting (naps, alcohol, tips from the app)" },
+    },
+    orderBy: "date DESC",
+    searchable: ["notes"],
+    aliases: { day: "date", dia: "date", data: "date", recuperacao: "recovery", "recuperação": "recovery", esforco: "strain", "esforço": "strain",
+      sleep: "sleep_hours", sono: "sleep_hours", hours: "sleep_hours", horas: "sleep_hours", sleep_score: "sleep_performance", sleep_perf: "sleep_performance",
+      desempenho_sono: "sleep_performance", resting_hr: "rhr", fc_repouso: "rhr", hr: "rhr", obs: "notes" },
+  },
 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/;
@@ -240,7 +260,7 @@ export function clean(
         out[name] = String(v).trim().slice(0, 4000);
     }
   }
-  if (!partial && entity.table === "expenses" && out.date == null) out.date = today();
+  if (!partial && (entity.table === "expenses" || entity.table === "health") && out.date == null) out.date = today();
   return out;
 }
 
