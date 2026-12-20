@@ -20,7 +20,7 @@ a Meta só permite IA a serviço de um negócio (atendimento, agendamento, venda
 cd whatsapp-agent
 npm install
 npx wrangler login
-npx wrangler d1 create whatsapp_agent        # copie o database_id para o wrangler.toml
+# o banco D1 whatsapp_agent já existe na sua conta e o id está no wrangler.toml
 npm run db:remote                            # cria as tabelas
 
 npx wrangler secret put WHATSAPP_TOKEN       # token permanente do usuário do sistema

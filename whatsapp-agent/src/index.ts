@@ -4,7 +4,7 @@ import { askClaude, FALLBACK_REPLY } from "./agent.ts";
 import { addMessage, isHandedOff, markSeen, recentMessages, setHandoff } from "./db.ts";
 import { extractHandoff, toTurns } from "./history.ts";
 import { HANDOFF_MARKER } from "./prompt.ts";
-import { markReadWithTyping, parseIncoming, sendText, verifySignature, type IncomingMessage, type WhatsAppConfig } from "./whatsapp.ts";
+import { markReadWithTyping, parseIncoming, parseStatuses, sendText, verifySignature, type IncomingMessage, type WhatsAppConfig } from "./whatsapp.ts";
 
 export interface Env {
   DB: D1Database;
@@ -43,6 +43,12 @@ export default {
       payload = JSON.parse(raw);
     } catch {
       return new Response("Bad JSON", { status: 400 });
+    }
+
+    // Avisos de entrega ficam nos logs do Worker; uma falha traz o código e o motivo da Meta.
+    for (const st of parseStatuses(payload)) {
+      if (st.status === "failed") console.warn("whatsapp status failed", JSON.stringify(st));
+      else console.log("whatsapp status", st.status, st.recipient, st.messageId);
     }
 
     // Responde 200 na hora; a Meta reenvia se demorar. O trabalho continua em segundo plano.

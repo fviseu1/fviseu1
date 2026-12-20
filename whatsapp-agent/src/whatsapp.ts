@@ -97,3 +97,30 @@ export async function sendText(cfg: WhatsAppConfig, to: string, text: string): P
 export async function markReadWithTyping(cfg: WhatsAppConfig, messageId: string): Promise<void> {
   await post(cfg, { messaging_product: "whatsapp", status: "read", message_id: messageId, typing_indicator: { type: "text" } });
 }
+
+export interface StatusUpdate {
+  messageId: string;
+  status: string; // "sent", "delivered", "read", "failed"
+  recipient?: string;
+  errors: { code?: number; title?: string; message?: string; details?: string }[];
+}
+
+/** Tira do payload os avisos de entrega (enviada, entregue, lida, falhou) com o motivo da falha. */
+export function parseStatuses(payload: unknown): StatusUpdate[] {
+  const out: StatusUpdate[] = [];
+  for (const entry of (payload as any)?.entry ?? []) {
+    for (const change of entry?.changes ?? []) {
+      if (change?.field !== "messages") continue;
+      for (const s of change.value?.statuses ?? []) {
+        if (!s?.id || !s?.status) continue;
+        out.push({
+          messageId: s.id,
+          status: s.status,
+          recipient: s.recipient_id,
+          errors: (s.errors ?? []).map((e: any) => ({ code: e?.code, title: e?.title, message: e?.message, details: e?.error_data?.details })),
+        });
+      }
+    }
+  }
+  return out;
+}

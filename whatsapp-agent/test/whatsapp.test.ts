@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { parseIncoming, splitForWhatsApp, verifySignature } from "../src/whatsapp.ts";
+import { parseIncoming, parseStatuses, splitForWhatsApp, verifySignature } from "../src/whatsapp.ts";
 import { extractHandoff, toTurns } from "../src/history.ts";
 
 const secret = "app-secret";
@@ -70,4 +70,15 @@ test("junta mensagens seguidas e começa pelo cliente", () => {
 test("tira o marcador de atendimento humano", () => {
   assert.deepEqual(extractHandoff("Vou chamar alguém.\n[[HUMANO]]", "[[HUMANO]]"), { text: "Vou chamar alguém.", handoff: true });
   assert.deepEqual(extractHandoff("Abrimos às 9h.", "[[HUMANO]]"), { text: "Abrimos às 9h.", handoff: false });
+});
+
+test("lê aviso de falha de entrega com o motivo", () => {
+  const payload = { entry: [{ changes: [{ field: "messages", value: { statuses: [
+    { id: "wamid.9", status: "failed", recipient_id: "5511999999999", errors: [{ code: 131026, title: "Message undeliverable", error_data: { details: "x" } }] },
+    { id: "wamid.8", status: "delivered", recipient_id: "5511999999999" },
+  ] } }] }] };
+  assert.deepEqual(parseStatuses(payload), [
+    { messageId: "wamid.9", status: "failed", recipient: "5511999999999", errors: [{ code: 131026, title: "Message undeliverable", message: undefined, details: "x" }] },
+    { messageId: "wamid.8", status: "delivered", recipient: "5511999999999", errors: [] },
+  ]);
 });

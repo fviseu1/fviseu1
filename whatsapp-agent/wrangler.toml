@@ -1,7 +1,6 @@
 name = "whatsapp-agent"
 main = "src/index.ts"
 compatibility_date = "2025-12-01"
-compatibility_flags = ["nodejs_compat"]
 
 [vars]
 # Versão da Graph API da Meta usada para enviar mensagens.
@@ -14,8 +13,7 @@ HISTORY_LIMIT = "20"
 [[d1_databases]]
 binding = "DB"
 database_name = "whatsapp_agent"
-# Troque pelo id que `npx wrangler d1 create whatsapp_agent` mostrar.
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "f48615c5-ad05-4ba1-a6e5-5c5cc1bd65fb"
 migrations_dir = "migrations"
 
 # Secrets (nunca neste arquivo). Cadastre cada um com `npx wrangler secret put NOME`:
@@ -25,3 +23,6 @@ migrations_dir = "migrations"
 #   WEBHOOK_VERIFY_TOKEN  texto que você inventa e repete no painel do webhook
 #   ANTHROPIC_API_KEY     chave da API do Claude
 #   OWNER_WHATSAPP        (opcional) seu número, só dígitos com DDI, para receber avisos de atendimento humano
+
+[observability]
+enabled = true
