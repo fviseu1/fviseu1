@@ -1,0 +1,27 @@
+name = "whatsapp-agent"
+main = "src/index.ts"
+compatibility_date = "2025-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Versão da Graph API da Meta usada para enviar mensagens.
+GRAPH_API_VERSION = "v26.0"
+# Modelo do Claude que responde aos clientes.
+CLAUDE_MODEL = "claude-opus-5-5"
+# Quantas mensagens anteriores da conversa o agente lê antes de responder.
+HISTORY_LIMIT = "20"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "whatsapp_agent"
+# Troque pelo id que `npx wrangler d1 create whatsapp_agent` mostrar.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# Secrets (nunca neste arquivo). Cadastre cada um com `npx wrangler secret put NOME`:
+#   WHATSAPP_TOKEN        token permanente do usuário do sistema (Meta Business)
+#   WHATSAPP_PHONE_ID     Phone number ID do número (teste ou real)
+#   WHATSAPP_APP_SECRET   App Secret do app (Configurações do app > Básico)
+#   WEBHOOK_VERIFY_TOKEN  texto que você inventa e repete no painel do webhook
+#   ANTHROPIC_API_KEY     chave da API do Claude
+#   OWNER_WHATSAPP        (opcional) seu número, só dígitos com DDI, para receber avisos de atendimento humano

@@ -1,0 +1,56 @@
+# Agente de WhatsApp (Cloud API oficial)
+
+Um Cloudflare Worker que recebe as mensagens do WhatsApp pelo webhook oficial da Meta e responde com o Claude.
+Plano completo, passo a passo: https://claude.ai/artifact/LiBiugENm2XZKZBS1w39ZJ
+
+## Como funciona
+
+1. A Meta chama `POST /webhook` com cada mensagem recebida. O Worker confere a assinatura e responde `200` na hora.
+2. O Worker guarda a mensagem no D1, busca as últimas 20 da conversa e chama o Claude com as instruções de `src/prompt.ts`.
+3. A resposta volta pela Graph API (`POST /{phone-number-id}/messages`).
+4. Se o cliente pedir uma pessoa, o agente para de responder aquela conversa e avisa você (`OWNER_WHATSAPP`).
+   Para devolver a conversa ao agente, mande do seu número: `/retomar 5511999999999`.
+
+O que o agente sabe e como fala fica todo em `src/prompt.ts`. Preencha o bloco do negócio antes de colocar no ar:
+a Meta só permite IA a serviço de um negócio (atendimento, agendamento, vendas), não assistente de uso geral.
+
+## Colocar no ar
+
+```bash
+cd whatsapp-agent
+npm install
+npx wrangler login
+npx wrangler d1 create whatsapp_agent        # copie o database_id para o wrangler.toml
+npm run db:remote                            # cria as tabelas
+
+npx wrangler secret put WHATSAPP_TOKEN       # token permanente do usuário do sistema
+npx wrangler secret put WHATSAPP_PHONE_ID    # Phone number ID (teste ou real)
+npx wrangler secret put WHATSAPP_APP_SECRET  # Configurações do app > Básico
+npx wrangler secret put WEBHOOK_VERIFY_TOKEN # um texto que você inventa
+npx wrangler secret put ANTHROPIC_API_KEY
+npx wrangler secret put OWNER_WHATSAPP       # opcional: seu número, só dígitos com DDI
+
+npm run deploy
+```
+
+Depois, no painel da Meta, em **WhatsApp > Configuração**:
+
+- **URL de callback:** `https://whatsapp-agent.<sua-conta>.workers.dev/webhook`
+- **Token de verificação:** o mesmo `WEBHOOK_VERIFY_TOKEN`
+- Clique em **Verificar e salvar** e assine o campo **messages**.
+
+## Testar localmente
+
+```bash
+cp .dev.vars.example .dev.vars   # preencha os valores
+npm run db:local
+npm run dev
+npm test
+```
+
+## Limites desta primeira versão
+
+- Lê só texto. Áudio, imagem e documento recebem um pedido para escrever.
+- Se o cliente mandar várias mensagens seguidas, cada uma gera uma resposta.
+- O aviso para o dono só chega se você tiver mandado mensagem para o número do agente nas últimas 24h (regra da Meta).
+- Desde 1º/10/2026 a Meta cobra cada resposta entregue (cerca de US$ 0,0068 no Brasil), além do custo do Claude.
