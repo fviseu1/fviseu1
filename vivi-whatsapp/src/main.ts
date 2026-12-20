@@ -1,0 +1,165 @@
+// Vivi no WhatsApp: conecta como aparelho conectado da linha da Vivi e responde quando chamada.
+
+import makeWASocket, { Browsers, DisconnectReason, fetchLatestBaileysVersion, useMultiFileAuthState, type WASocket } from "baileys";
+import { createServer } from "node:http";
+import { join } from "node:path";
+import pino from "pino";
+import { Agent } from "./agent.ts";
+import { digits, loadConfig } from "./config.ts";
+import { Store } from "./db.ts";
+import { cleanMentions, extractIncoming, type BotIds } from "./extract.ts";
+import { decide, isOwner } from "./gate.ts";
+
+const cfg = loadConfig();
+const store = new Store(cfg.dataDir);
+const agent = new Agent(store, cfg.anthropicApiKey, cfg.claudeModel, cfg.botName);
+const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
+
+let sock: WASocket | null = null;
+let bot: BotIds = { pn: cfg.phoneNumber, lid: "" };
+const queues = new Map<string, Promise<void>>(); // uma resposta por vez em cada chat
+let repliesThisHour: number[] = [];
+const MAX_REPLIES_PER_HOUR = 60;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const typingDelay = (text: string) => Math.min(6000, 1500 + text.length * 25);
+
+/** Envio com "digitando..." antes, para parecer uma pessoa e não disparar alarmes. */
+async function sendWithTyping(jid: string, text: string, quoted?: any): Promise<void> {
+  if (!sock) throw new Error("WhatsApp desconectado");
+  await sock.presenceSubscribe(jid).catch(() => {});
+  await sock.sendPresenceUpdate("composing", jid).catch(() => {});
+  await sleep(typingDelay(text));
+  await sock.sendPresenceUpdate("paused", jid).catch(() => {});
+  await sock.sendMessage(jid, { text }, quoted ? { quoted } : undefined);
+}
+
+/** Mensagem para um número que pode não ter falado com a Vivi: confere se tem WhatsApp e respeita o teto diário. */
+async function sendToNumber(toNumber: string, text: string): Promise<string> {
+  if (cfg.mode !== "live") return "Modo simulação: nada foi enviado.";
+  if (!sock) return "WhatsApp desconectado.";
+  if (store.outboundToday() >= cfg.maxOutboundPerDay) return `Limite de ${cfg.maxOutboundPerDay} envios em 24h atingido.`;
+  const [found] = (await sock.onWhatsApp(toNumber)) ?? [];
+  if (!found?.exists) return "Esse número não tem WhatsApp.";
+  await sendWithTyping(found.jid, text);
+  store.logOutbound(toNumber);
+  return "Mensagem enviada.";
+}
+
+async function handle(raw: any): Promise<void> {
+  const m = extractIncoming(raw, bot);
+  if (!m) return;
+  const d = decide(cfg, m);
+  if (d.action === "ignore") {
+    if (d.reason !== "not_called" && d.reason !== "from_me") log("ignored", d.reason);
+    return;
+  }
+  if (d.action === "simulate") {
+    log("simulate ok", d.kind, m.isGroup ? m.chatId : "");
+    return;
+  }
+
+  repliesThisHour = repliesThisHour.filter((t) => t > Date.now() - 3600_000);
+  if (repliesThisHour.length >= MAX_REPLIES_PER_HOUR) return log("rate limited");
+  repliesThisHour.push(Date.now());
+
+  const name = m.senderName?.trim() || (m.senderNumber ? `+${m.senderNumber}` : "Alguém");
+  store.addMessage(m.chatId, "user", `${name}: ${cleanMentions(m.text, bot, cfg.botName)}`);
+  await sock?.readMessages([raw.key]).catch(() => {});
+  try {
+    const reply = await agent.reply({
+      chatId: m.chatId,
+      senderName: name,
+      canSend: !m.isGroup && isOwner(cfg, m.senderNumber),
+      sendMessage: sendToNumber,
+    });
+    if (!reply) return;
+    await sendWithTyping(m.chatId, reply, raw);
+    store.addMessage(m.chatId, "assistant", reply);
+  } catch (e) {
+    log("reply error", e instanceof Error ? e.message.slice(0, 300) : "unknown");
+  }
+}
+
+async function connect(): Promise<void> {
+  const { state, saveCreds } = await useMultiFileAuthState(join(cfg.dataDir, "auth"));
+  const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined as any }));
+  sock = makeWASocket({
+    auth: state,
+    version,
+    browser: Browsers.macOS("Chrome"),
+    logger: pino({ level: "warn" }),
+    markOnlineOnConnect: false, // não aparece "online" o tempo todo no celular
+    syncFullHistory: false,
+  });
+  sock.ev.on("creds.update", saveCreds);
+
+  let pairingRequested = false;
+  sock.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
+    // Primeira vez: em vez de QR code, pede um código para digitar no celular.
+    if (qr && !state.creds.registered && !pairingRequested) {
+      pairingRequested = true;
+      if (!cfg.phoneNumber) {
+        log("Defina VIVI_PHONE_NUMBER para gerar o código de pareamento.");
+      } else {
+        try {
+          const code = await sock!.requestPairingCode(cfg.phoneNumber);
+          log(`CÓDIGO DE PAREAMENTO: ${code}  (WhatsApp Business > Aparelhos conectados > Conectar com número de telefone)`);
+        } catch (e) {
+          log("não consegui pedir o código de pareamento; tento de novo na reconexão", e instanceof Error ? e.message : "");
+        }
+      }
+    }
+    if (connection === "open") {
+      const me = sock!.user;
+      bot = { pn: digits((me?.id ?? "").split(":")[0].split("@")[0]) || cfg.phoneNumber, lid: (me?.lid ?? "").split(":")[0].split("@")[0] };
+      log(`conectado (modo ${cfg.mode})`);
+      const groups = await sock!.groupFetchAllParticipating().catch(() => ({}));
+      for (const g of Object.values(groups) as any[]) {
+        log(`grupo: ${g.subject} -> ${g.id}${cfg.allowedGroups.has(g.id) ? " (permitido)" : ""}`);
+      }
+    }
+    if (connection === "close") {
+      const code = (lastDisconnect?.error as any)?.output?.statusCode;
+      if (code === DisconnectReason.loggedOut) {
+        log("A Vivi foi desconectada no celular. Apague a pasta data/auth e pareie de novo.");
+        return;
+      }
+      log("conexão caiu, reconectando em 5s", code ?? "");
+      await sleep(5000);
+      connect().catch((e) => log("erro ao reconectar", e?.message));
+    }
+  });
+
+  sock.ev.on("messages.upsert", ({ messages, type }) => {
+    if (type !== "notify") return;
+    for (const raw of messages) {
+      const chat = raw.key?.remoteJid ?? "";
+      const prev = queues.get(chat) ?? Promise.resolve();
+      const next = prev.then(() => handle(raw)).catch((e) => log("handle error", e?.message));
+      queues.set(chat, next);
+    }
+  });
+}
+
+// Endpoint para outros apps (ex.: Instinct) pedirem envio: POST /send {"to":"5511...","text":"..."} com Authorization: Bearer <SEND_API_TOKEN>
+createServer(async (req, res) => {
+  if (req.url === "/health") return void res.end("ok");
+  if (req.method !== "POST" || req.url !== "/send") return void res.writeHead(404).end();
+  if (cfg.sendApiToken.length < 24 || req.headers.authorization !== `Bearer ${cfg.sendApiToken}`) return void res.writeHead(401).end();
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  try {
+    const { to, text } = JSON.parse(body);
+    if (!to || !text) return void res.writeHead(400).end("to e text são obrigatórios");
+    const result = await sendToNumber(digits(String(to)), String(text));
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ result }));
+  } catch {
+    res.writeHead(400).end("JSON inválido");
+  }
+}).listen(cfg.port, () => log(`http na porta ${cfg.port}`));
+
+connect().catch((e) => {
+  log("falha ao iniciar", e?.message);
+  process.exit(1);
+});
