@@ -1,6 +1,6 @@
 # Agente de WhatsApp (Cloud API oficial)
 
-Um Cloudflare Worker que recebe as mensagens do WhatsApp pelo webhook oficial da Meta e responde com o Claude.
+Um Cloudflare Worker (sem dependências, chama a API do Claude por HTTP) que recebe as mensagens do WhatsApp pelo webhook oficial da Meta e responde com o Claude.
 Plano completo, passo a passo: https://claude.ai/artifact/LiBiugENm2XZKZBS1w39ZJ
 
 ## Como funciona
