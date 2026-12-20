@@ -14,6 +14,17 @@ Plano completo, passo a passo: https://claude.ai/artifact/LiBiugENm2XZKZBS1w39ZJ
 O que o agente sabe e como fala fica todo em `src/prompt.ts`. Preencha o bloco do negócio antes de colocar no ar:
 a Meta só permite IA a serviço de um negócio (atendimento, agendamento, vendas), não assistente de uso geral.
 
+## Modo de teste e simulação
+
+Toda mensagem passa por `src/gate.ts` antes de qualquer gravação, chamada ao Claude ou envio:
+
+- Só aceita o Phone Number ID de `WHATSAPP_PHONE_ID` e os remetentes de `ALLOWED_SENDERS`.
+- Se faltar alguma configuração, ou os IDs não baterem, o evento é ignorado.
+- `AGENT_MODE = "simulate"` (padrão): confere assinatura e roteamento e só registra `simulate ok` ou `ignored <motivo>` nos logs. Não grava no D1, não chama o Claude, não envia nem marca como lida.
+- `AGENT_MODE = "live"`: funciona de verdade, e exige também `WHATSAPP_TOKEN` e `ANTHROPIC_API_KEY`.
+
+Os logs nunca levam números nem conteúdo de mensagens: só status, códigos de erro e o motivo de ignorar.
+
 ## Colocar no ar
 
 ```bash
@@ -28,6 +39,7 @@ npx wrangler secret put WHATSAPP_PHONE_ID    # Phone number ID (teste ou real)
 npx wrangler secret put WHATSAPP_APP_SECRET  # Configurações do app > Básico
 npx wrangler secret put WEBHOOK_VERIFY_TOKEN # um texto que você inventa
 npx wrangler secret put ANTHROPIC_API_KEY
+npx wrangler secret put ALLOWED_SENDERS      # números permitidos, só dígitos com DDI, separados por vírgula
 npx wrangler secret put OWNER_WHATSAPP       # opcional: seu número, só dígitos com DDI
 
 npm run deploy

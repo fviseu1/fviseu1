@@ -3,6 +3,7 @@
 import { askClaude, FALLBACK_REPLY } from "./agent.ts";
 import { addMessage, isHandedOff, markSeen, recentMessages, setHandoff } from "./db.ts";
 import { extractHandoff, toTurns } from "./history.ts";
+import { allowedSenders, decide, modeOf } from "./gate.ts";
 import { HANDOFF_MARKER } from "./prompt.ts";
 import { markReadWithTyping, parseIncoming, parseStatuses, sendText, verifySignature, type IncomingMessage, type WhatsAppConfig } from "./whatsapp.ts";
 
@@ -17,6 +18,8 @@ export interface Env {
   WEBHOOK_VERIFY_TOKEN: string;
   ANTHROPIC_API_KEY: string;
   OWNER_WHATSAPP?: string;
+  AGENT_MODE?: string; // "simulate" (padrão) ou "live"
+  ALLOWED_SENDERS?: string; // números permitidos, só dígitos com DDI, separados por vírgula
 }
 
 export default {
@@ -34,7 +37,7 @@ export default {
 
     // 2. Mensagens: só aceita o que veio assinado pela Meta.
     const raw = await request.text();
-    if (!(await verifySignature(raw, request.headers.get("x-hub-signature-256"), env.WHATSAPP_APP_SECRET))) {
+    if (!env.WHATSAPP_APP_SECRET || !(await verifySignature(raw, request.headers.get("x-hub-signature-256"), env.WHATSAPP_APP_SECRET))) {
       return new Response("Invalid signature", { status: 401 });
     }
 
@@ -45,20 +48,32 @@ export default {
       return new Response("Bad JSON", { status: 400 });
     }
 
-    // Avisos de entrega ficam nos logs do Worker; uma falha traz o código e o motivo da Meta.
+    // Avisos de entrega vão para os logs sem números nem conteúdo: só o status e o código de erro da Meta.
     for (const st of parseStatuses(payload)) {
-      if (st.status === "failed") console.warn("whatsapp status failed", JSON.stringify(st));
-      else console.log("whatsapp status", st.status, st.recipient, st.messageId);
+      console.log("whatsapp status", st.status, st.errors.map((e) => `${e.code} ${e.title ?? ""}`.trim()).join("; "));
     }
 
-    // Responde 200 na hora; a Meta reenvia se demorar. O trabalho continua em segundo plano.
-    for (const msg of parseIncoming(payload)) ctx.waitUntil(handleMessage(env, msg));
+    // Cada mensagem passa pelo portão (gate.ts) antes de qualquer gravação, chamada ou envio.
+    for (const msg of parseIncoming(payload)) {
+      const decision = decide(env, msg);
+      if (decision.action === "ignore") {
+        console.log("ignored", decision.reason);
+      } else if (decision.action === "simulate") {
+        // Simulação: assinatura e roteamento conferidos. Nada é gravado, chamado ou enviado.
+        console.log("simulate ok", msg.type);
+      } else {
+        ctx.waitUntil(handleMessage(env, msg));
+      }
+    }
+    // Responde 200 na hora; a Meta reenvia se demorar.
     return new Response("OK", { status: 200 });
   },
 };
 
+// Só é chamada no modo "live", depois do portão.
 async function handleMessage(env: Env, msg: IncomingMessage): Promise<void> {
-  const wa: WhatsAppConfig = { token: env.WHATSAPP_TOKEN, phoneNumberId: msg.phoneNumberId ?? env.WHATSAPP_PHONE_ID, apiVersion: env.GRAPH_API_VERSION };
+  if (modeOf(env) !== "live") return;
+  const wa: WhatsAppConfig = { token: env.WHATSAPP_TOKEN, phoneNumberId: env.WHATSAPP_PHONE_ID, apiVersion: env.GRAPH_API_VERSION };
   try {
     if (!(await markSeen(env.DB, msg.id))) return; // mensagem repetida
 
@@ -89,14 +104,15 @@ async function handleMessage(env: Env, msg: IncomingMessage): Promise<void> {
 
     if (handoff || reply.refused) await handOff(env, wa, msg);
   } catch (err) {
-    console.error("handleMessage", err);
+    console.error("handleMessage", err instanceof Error ? err.message.slice(0, 300) : "unknown error");
     await sendText(wa, msg.from, FALLBACK_REPLY).catch(() => {});
   }
 }
 
 async function handOff(env: Env, wa: WhatsAppConfig, msg: IncomingMessage): Promise<void> {
   await setHandoff(env.DB, msg.from, true);
-  if (!env.OWNER_WHATSAPP) return;
+  // O aviso só vai para o dono se ele também estiver na lista de permitidos.
+  if (!env.OWNER_WHATSAPP || !allowedSenders(env).has(env.OWNER_WHATSAPP)) return;
   // Só chega se você tiver mandado mensagem para o número do agente nas últimas 24h.
   const who = msg.name ? `${msg.name} (${msg.from})` : msg.from;
   await sendText(wa, env.OWNER_WHATSAPP, `Atendimento humano pedido por ${who}.\nÚltima mensagem: "${msg.text ?? ""}"\nPara devolver ao agente: /retomar ${msg.from}`).catch((e) =>

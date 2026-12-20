@@ -3,6 +3,9 @@ main = "src/index.ts"
 compatibility_date = "2025-12-01"
 
 [vars]
+# "simulate" (padrão): confere assinatura e roteamento, mas não grava, não chama o Claude e não envia nada.
+# "live": funciona de verdade. Qualquer outro valor conta como simulação.
+AGENT_MODE = "simulate"
 # Versão da Graph API da Meta usada para enviar mensagens.
 GRAPH_API_VERSION = "v26.0"
 # Modelo do Claude que responde aos clientes.
@@ -22,6 +25,7 @@ migrations_dir = "migrations"
 #   WHATSAPP_APP_SECRET   App Secret do app (Configurações do app > Básico)
 #   WEBHOOK_VERIFY_TOKEN  texto que você inventa e repete no painel do webhook
 #   ANTHROPIC_API_KEY     chave da API do Claude
+#   ALLOWED_SENDERS       números que podem falar com o agente, só dígitos com DDI, separados por vírgula (vazio = ignora tudo)
 #   OWNER_WHATSAPP        (opcional) seu número, só dígitos com DDI, para receber avisos de atendimento humano
 
 [observability]
