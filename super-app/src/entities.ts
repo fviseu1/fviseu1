@@ -25,7 +25,7 @@ export const ENTITIES: Record<string, Entity> = {
   event: {
     table: "events",
     label: "Evento",
-    desc: "Calendar event: appointment, reservation, meeting, reminder.",
+    desc: "Calendar event: appointment, reservation, meeting, reminder. Weekly routines (gym, personal trainer, classes): one event with repeat=weekly and days.",
     fields: {
       title: { type: "text", required: true, desc: "What it is" },
       start: { type: "date", required: true, desc: "YYYY-MM-DD or YYYY-MM-DDTHH:MM, São Paulo time" },
@@ -33,9 +33,13 @@ export const ENTITIES: Record<string, Entity> = {
       all_day: { type: "bool", desc: "1 if it has no time" },
       location: { type: "text", desc: "Place or address" },
       notes: { type: "text", desc: "Details" },
+      repeat: { type: "text", desc: "weekly for a routine that repeats every week (start = first time, with its hour)" },
+      days: { type: "text", desc: "For weekly routines: weekdays, e.g. ter,qui or tue,thu (defaults to the weekday of start)" },
+      until: { type: "date", desc: "Last day of a routine, YYYY-MM-DD (empty = no end)" },
     },
     orderBy: "start",
     searchable: ["title", "location", "notes"],
+    aliases: { recorrencia: "repeat", "recorrência": "repeat", rotina: "repeat", dias: "days", weekdays: "days", ate: "until", "até": "until", fim: "until" },
   },
   person: {
     table: "people",

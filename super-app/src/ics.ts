@@ -1,3 +1,4 @@
+import { weekdays } from "./db";
 // Calendar feed: subscribe on iPhone (Ajustes > Calendário > Contas > Adicionar Conta >
 // Outra > Adicionar Calendário Assinado) with https://<app>/calendar.ics?key=<your key>
 
@@ -56,6 +57,10 @@ export function buildIcs(data: { events: Row[]; people: Row[]; trips: Row[]; tri
     const extra: string[] = [];
     if (e.location) extra.push(`LOCATION:${esc(e.location)}`);
     if (e.notes) extra.push(`DESCRIPTION:${esc(e.notes)}`);
+    if (e.repeat) {
+      const BY = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+      extra.push(`RRULE:FREQ=WEEKLY;BYDAY=${weekdays(e).map((d) => BY[d]).join(",")}${e.until ? ";UNTIL=" + String(e.until).slice(0, 10).replace(/-/g, "") + "T235959" : ""}`);
+    }
     parts.push(vevent(`event-${e.id}`, String(e.title), String(e.start), (e.end as string) || null, e.all_day === 1, extra));
   }
   for (const p of data.people) {

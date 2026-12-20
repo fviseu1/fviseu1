@@ -78,6 +78,7 @@ function help(origin: string): string {
     `  Encomenda: ${origin}/api/add/shopping?key=SUA_CHAVE&item=Tênis%20Nike&status=a%20caminho&store=Netshoes&price=499.90&order_date=2026-12-18&eta=2026-12-23&order_no=12345&tracking=https://...&link=https://...`,
     `  Quando chegar: ${origin}/api/update/shopping/ID?key=SUA_CHAVE&status=entregue&delivered_at=2026-12-23`,
     `  Saúde do dia (recovery, strain, sono; mesmo dia de novo atualiza): ${origin}/api/add/health?key=SUA_CHAVE&date=2026-12-20&recovery=67&strain=12.4&sleep_hours=7.3&sleep_performance=85&hrv=62&rhr=54`,
+    `  Rotina semanal (ex. personal ter e qui 6h-7h): ${origin}/api/add/event?key=SUA_CHAVE&title=Personal&start=2026-12-22T06:00&end=2026-12-22T07:00&repeat=weekly&days=ter,qui`,
     `  Hotel: ${origin}/api/add/trip_item?key=SUA_CHAVE&trip_id=1&kind=hotel&title=Casa%20das%20Conchas&start=2026-12-30T14:00&end=2027-01-03T11:00&confirmation=6716505674&address=Caraíva`,
     "",
     "Ler:",

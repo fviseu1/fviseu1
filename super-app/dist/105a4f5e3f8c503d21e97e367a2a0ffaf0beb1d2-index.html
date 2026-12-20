@@ -117,6 +117,18 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 .heat .hday[style*="--a:0."]:not([style*="--a:0.00"]) b{color:inherit}
 .heat .hday.today{box-shadow:inset 0 0 0 2px var(--ink)}.heat .hday.sel{outline:3px solid var(--ink);outline-offset:-1px}
 .heat .legend i{width:14px;height:10px;border-radius:3px}
+.dstrip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:2px 0 6px;padding-bottom:2px}.dstrip::-webkit-scrollbar{display:none}
+.dcell{flex:none;width:44px;border-radius:12px;padding:6px 0;display:flex;flex-direction:column;align-items:center;gap:1px;background:var(--soft);color:var(--muted);text-decoration:none;font-size:11px}
+.dcell b{font-size:17px;color:var(--ink);font-weight:650}.dcell i{font-style:normal;min-height:16px;min-width:16px;border-radius:99px;font-size:11px;font-weight:700;display:grid;place-items:center}
+.dcell.has{background:color-mix(in srgb,var(--compras) 12%,#fff);box-shadow:inset 0 0 0 1.5px var(--compras)}.dcell.has i{background:var(--compras);color:#fff;padding:0 5px}.dcell.today span{color:var(--compras);font-weight:700}
+.mhead .mnav2{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.mhead .mnav2 b{font-size:15px}.mhead .mnav2 button,.calnav button{border:1px solid var(--line);background:var(--card);border-radius:10px;width:34px;height:34px;display:grid;place-items:center;color:var(--ink);font-size:18px;padding:0}.mhead button[disabled],.calnav button[disabled]{opacity:.3}
+.mtotal{font-size:36px;font-weight:750;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1.1}
+.seg.mini{margin:0;padding:2px;border-radius:9px;display:inline-flex}.seg.mini button{padding:4px 10px;font-size:12px;flex:none;border-radius:7px;text-transform:none;letter-spacing:0}
+.calnav{display:flex;align-items:center;justify-content:space-between;margin:4px 0 8px}.calnav span{font-weight:650;font-size:15px}
+.cal .grid.g8{grid-template-columns:repeat(7,1fr) 40px}.heat .wk{display:flex;align-items:center;justify-content:flex-end;font-size:11px;font-weight:650;color:var(--muted);font-variant-numeric:tabular-nums}
+.daypanel{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}.daypanel .dph{display:flex;justify-content:space-between;font-size:16px}
+.yheat{display:flex;flex-direction:column;gap:5px}.yrow{display:flex;align-items:center;gap:6px;cursor:pointer;padding:2px 4px;border-radius:8px}.yrow.on{background:var(--soft)}.yl{width:28px;font-size:12px;color:var(--muted);font-weight:600}.ycells{flex:1;display:grid;grid-template-columns:repeat(31,1fr);gap:2px}.ycells i{aspect-ratio:1;border-radius:2px;background:color-mix(in srgb,var(--hc) calc(var(--a) * 100%),#eef0f3)}.ycells i.x{background:transparent}.yv{width:40px;text-align:right;font-size:12px;font-weight:650;font-variant-numeric:tabular-nums}
+.wdbars{display:flex;align-items:flex-end;gap:8px;height:110px;padding-top:6px}.wdbars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%}.wdbars b{width:100%;border-radius:6px 6px 3px 3px}.wdbars em{font-style:normal;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}.wdbars span{font-size:12px;color:var(--muted)}
 .pick{padding:8px 6px;border-radius:12px;cursor:pointer}.pick.on{background:var(--soft)}
 .search{width:100%;box-sizing:border-box;border:1px solid var(--line);background:var(--soft);border-radius:12px;padding:11px 12px;font-size:16px;color:var(--ink);margin:2px 0 8px}
 .dayhead{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:12px 2px 2px;border-top:1px solid var(--line);margin-top:6px}
@@ -271,7 +283,7 @@ const IC = {
   list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
 };
 const ico = (n, sz = 18, sw = 1.8) => `<svg class="ico" width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n] || ""}</svg>`;
-const EMO2IC = { "✅": "check", "📅": "calendar", "🗓️": "calendar", "🚚": "truck", "📦": "box", "💰": "wallet", "🎂": "cake", "💬": "chat", "🌦️": "cloud", "✈️": "plane", "📈": "trend", "💳": "card", "📊": "bars", "🏪": "store", "🧾": "receipt", "📍": "pin", "🔗": "link", "🛍️": "bag", "🛒": "bag" };
+const EMO2IC = { "✅": "check", "📅": "calendar", "🗓️": "calendar", "🚚": "truck", "📦": "box", "💰": "wallet", "🎂": "cake", "💬": "chat", "🌦️": "cloud", "✈️": "plane", "📈": "trend", "💳": "card", "📊": "bars", "🏪": "store", "🧾": "receipt", "📍": "pin", "🔗": "link", "🛍️": "bag", "🛒": "bag", "🔁": "trend" };
 const chip = (c, e) => `<span class="chip" style="--c:var(--${c})">${EMO2IC[e] ? ico(EMO2IC[e], 15, 2) : e}</span>`;
 // Weather glyphs drawn in color (sun yellow, cloud grey, rain blue) instead of emoji.
 function wxIcon(code, day = 1, sz = 28) {
@@ -493,29 +505,56 @@ const views = {
     const shops = group(month, (e) => merchant(e.description)).slice(0, 8);
     const list0 = M.day ? month.filter((e) => e.date.startsWith(M.day)) : month;
     const chipBtn = (on, label, js, c) => `<button class="fchip${on ? " on" : ""}" style="--c:${c || "var(--dinheiro)"}" onclick="${js};show('dinheiro',true)">${label}</button>`;
-    return `<div class="hero" style="background:linear-gradient(135deg,#065f46,#059669 55%,#0891b2)">
-        <div class="mnav"><button onclick="MONEY.off--;MONEY.day=null;show('dinheiro',true)" aria-label="Mês anterior">‹</button>
-          <span>${esc(base.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }).replace(/^./, (c) => c.toUpperCase()))}</span>
-          <button onclick="MONEY.off=Math.min(0,MONEY.off+1);MONEY.day=null;show('dinheiro',true)" aria-label="Próximo mês"${isCur ? " disabled" : ""}>›</button></div>
-        <div class="hi" style="font-size:34px">${money(total)}</div>
-        <div class="line">${month.length} gastos${M.cat ? " em " + esc(cat(M.cat)[2]) : ""}${M.src ? " · " + esc(PAYK[M.src] || M.src) : ""}</div>
-        ${prevSame ? `<div class="line">${total > prevSame ? "▲" : "▼"} ${money(Math.abs(total - prevSame))} ${total > prevSame ? "a mais" : "a menos"} que ${isCur ? "até o dia " + dayN + " do" : "o"} mês anterior</div>` : ""}</div>
+    const isCurM = isCur, mLabel = base.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }).replace(/^./, (c) => c.toUpperCase());
+    const weeks = []; for (let w = 0; w < Math.ceil((lead + nDays) / 7); w++) { let v = 0; for (let c = 0; c < 7; c++) { const dnum = w * 7 + c - lead + 1; if (dnum >= 1 && dnum <= nDays) v += byDay[mk + "-" + String(dnum).padStart(2, "0")] || 0; } weeks.push(v); }
+    const cells8 = []; for (let w = 0; w < weeks.length; w++) { const row = cells.slice(w * 7, w * 7 + 7); while (row.length < 7) row.push("<div></div>"); cells8.push(...row, `<div class="wk">${weeks[w] ? short(weeks[w]) : ""}</div>`); }
+    const yrows = [...Array(12)].map((_, i) => { const m0 = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1), k = m0.toLocaleDateString("en-CA").slice(0, 7), n = new Date(m0.getFullYear(), m0.getMonth() + 1, 0).getDate();
+      const bd = {}; for (const e of pool) if (e.date.startsWith(k)) bd[e.date.slice(8, 10)] = (bd[e.date.slice(8, 10)] || 0) + e.amount; return { k, off: i - 11, n, bd, l: m0.toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""), v: Object.values(bd).reduce((a, b) => a + b, 0) }; });
+    const ymax = Math.max(1, ...yrows.flatMap((r) => Object.values(r.bd)));
+    const yearHtml = `<div class="yheat">${yrows.map((r) => `<div class="yrow${r.k === mk ? " on" : ""}" onclick="MONEY.view='mes';MONEY.off=${r.off};MONEY.day=null;show('dinheiro',true)"><span class="yl">${esc(r.l)}</span><span class="ycells">${[...Array(31)].map((_, d) => { const v = r.bd[String(d + 1).padStart(2, "0")]; return d >= r.n ? `<i class="x"></i>` : `<i style="--a:${(v ? 0.15 + 0.85 * Math.sqrt(v / ymax) : 0).toFixed(2)};--hc:${color}"></i>`; }).join("")}</span><span class="yv">${r.v ? short(r.v) : "—"}</span></div>`).join("")}</div>`;
+    const since = new Date(now); since.setDate(since.getDate() - 84); const sinceK = since.toLocaleDateString("en-CA");
+    const wdTot = [0, 0, 0, 0, 0, 0, 0]; for (const e of pool) if (e.date >= sinceK) wdTot[new Date(e.date.slice(0, 10) + "T12:00:00").getDay()] += e.amount;
+    const wdAvg = wdTot.map((v) => v / 12), wdMax = Math.max(1, ...wdAvg), wdTop = wdAvg.indexOf(Math.max(...wdAvg));
+    const six = new Date(now.getFullYear(), now.getMonth() - 5, 1).toLocaleDateString("en-CA");
+    const byM = {}; for (const e of all) if (e.date >= six) { const m = merchant(e.description); (byM[m] ||= []).push(e); }
+    const recurring = Object.entries(byM).map(([m, es]) => { const ms = new Set(es.map((e) => e.date.slice(0, 7))); const amts = es.map((e) => e.amount); const lo = Math.min(...amts), hi = Math.max(...amts);
+      return { m, n: ms.size, avg: sum(es) / ms.size, last: es.map((e) => e.date).sort().pop(), steady: hi <= lo * 1.35 + 5 }; })
+      .filter((r) => r.n >= 3 && r.steady).sort((a, b) => b.avg - a.avg).slice(0, 10);
+    const dayList = M.day ? month.filter((e) => e.date.startsWith(M.day)) : [];
+    const chevL = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>`;
+    return `<section class="mhead">
+        <div class="mnav2"><button onclick="moneyMonth(-1)" aria-label="Mês anterior">${chevL}</button><b>${esc(mLabel)}</b><button onclick="moneyMonth(1)" aria-label="Próximo mês"${isCurM ? " disabled" : ""}>${ico("chev", 18, 2.2)}</button></div>
+        <div class="mtotal">${money(total)}</div>
+        <div class="meta">${month.length} gastos${M.cat ? " em " + esc(cat(M.cat)[2]) : ""}${M.src ? " · " + esc(PAYK[M.src] || M.src) : ""}</div>
+        ${prevSame ? `<span class="badge ${total > prevSame ? "red" : "blue"}" style="display:inline-block;margin-top:8px">${total > prevSame ? "▲" : "▼"} ${money(Math.abs(total - prevSame))} ${total > prevSame ? "a mais" : "a menos"} que ${isCur ? "até o dia " + dayN + " do" : "o"} mês anterior</span>` : ""}
+        ${M.cat || M.src ? `<button class="ghost" style="margin-top:10px" onclick="MONEY.cat=null;MONEY.src=null;MONEY.day=null;show('dinheiro',true)">Limpar filtros</button>` : ""}
+      </section>
       <div class="fchips">${chipBtn(!M.cat, "Tudo", "MONEY.cat=null;MONEY.day=null")}${cats.map(([c, v]) => chipBtn(M.cat === c, `${cat(c)[0]} ${esc(cat(c)[2])} <em>${short(v)}</em>`, `MONEY.cat='${c}';MONEY.day=null`, cat(c)[1])).join("")}</div>
       <div class="tiles">
-        <div class="tile" style="--c:var(--dinheiro)"><div class="k">📆 Média por dia</div><div class="v">${money(avgDay)}</div><div class="s">${spentDays} dias com gasto</div></div>
-        <div class="tile" style="--c:var(--dinheiro)"><div class="k">🔥 Maior dia</div><div class="v">${worst ? money(worst[1]) : "—"}</div><div class="s">${worst ? fmtDate(worst[0]) : "nada ainda"}</div></div>
-        <div class="tile" style="--c:var(--dinheiro)"><div class="k">🧾 Ticket médio</div><div class="v">${month.length ? money(total / month.length) : "—"}</div><div class="s">por compra</div></div>
-        <div class="tile" style="--c:var(--dinheiro)"><div class="k">🏆 Onde mais gastou</div><div class="v" style="font-size:18px">${shops[0] ? esc(shops[0][0]) : "—"}</div><div class="s">${shops[0] ? money(shops[0][1]) : ""}</div></div>
+        <div class="tile" style="--c:var(--dinheiro)"><div class="k">${ico("calendar", 14, 2)} Média por dia</div><div class="v">${money(avgDay)}</div><div class="s">${spentDays} dias com gasto</div></div>
+        <div class="tile" style="--c:var(--dinheiro)"${worst ? ` onclick="MONEY.day='${worst[0]}';show('dinheiro',true)"` : ""}><div class="k">${ico("trend", 14, 2)} Maior dia</div><div class="v">${worst ? money(worst[1]) : "—"}</div><div class="s">${worst ? fmtDate(worst[0]) : "nada ainda"}</div></div>
+        <div class="tile" style="--c:var(--dinheiro)"><div class="k">${ico("receipt", 14, 2)} Ticket médio</div><div class="v">${month.length ? money(total / month.length) : "—"}</div><div class="s">por compra</div></div>
+        <div class="tile" style="--c:var(--dinheiro)"><div class="k">${ico("store", 14, 2)} Onde mais gastou</div><div class="v" style="font-size:18px">${shops[0] ? esc(shops[0][0]) : "—"}</div><div class="s">${shops[0] ? money(shops[0][1]) : ""}</div></div>
       </div>
-      <section class="cal heat"><h2>${chip("dinheiro", "🗓️")}Gastos por dia<span class="meta" style="margin-left:auto;text-transform:none">toque num dia</span></h2>
-        <div class="grid wd">${["D", "S", "T", "Q", "Q", "S", "S"].map((d) => `<div>${d}</div>`).join("")}</div><div class="grid">${cells.join("")}</div>
-        <div class="legend"><span>menos</span>${[0.18, 0.4, 0.6, 0.8, 1].map((a) => `<i style="background:${color};opacity:${a}"></i>`).join("")}<span>mais</span></div></section>
-      ${M.day ? `<section><h2>${chip("dinheiro", "📍")}${esc(fmtDate(M.day))}<span class="amt" style="margin-left:auto">${money(sum(list0))}</span></h2>${expRows(list0)}<button class="ghost" style="margin-top:8px" onclick="MONEY.day=null;show('dinheiro',true)">Ver o mês todo</button></section>` : ""}
+      <section class="cal heat"><h2 class="secthead">${chip("dinheiro", "🗓️")}Gastos por dia<span class="seg mini" style="margin-left:auto"><button class="${M.view === "mes" ? "on" : ""}" onclick="MONEY.view='mes';show('dinheiro',true)">Mês</button><button class="${M.view === "ano" ? "on" : ""}" onclick="MONEY.view='ano';show('dinheiro',true)">Ano</button></span></h2>
+        ${M.view === "ano" ? yearHtml + `<p class="meta" style="margin-top:8px">Cada linha é um mês e cada quadrado, um dia. Toque num mês para abrir.</p>` : `
+        <div class="calnav"><button onclick="moneyMonth(-1)" aria-label="Mês anterior">‹</button><span>${esc(mLabel)}</span><button onclick="moneyMonth(1)"${isCurM ? " disabled" : ""} aria-label="Próximo mês">›</button></div>
+        <div id="heatcal"><div class="grid g8 wd">${["D", "S", "T", "Q", "Q", "S", "S", "Sem."].map((d) => `<div>${d}</div>`).join("")}</div><div class="grid g8">${cells8.join("")}</div></div>
+        <div class="legend"><span>menos</span>${[0.18, 0.4, 0.6, 0.8, 1].map((a) => `<i style="background:${color};opacity:${a}"></i>`).join("")}<span>mais</span><span style="margin-left:auto">arraste para trocar o mês</span></div>
+        ${M.day ? `<div class="daypanel"><div class="dph"><b>${esc(fmtDate(M.day))}</b><span class="amt">${money(sum(dayList))}</span></div>
+          <div class="meta">${dayList.length} ${dayList.length === 1 ? "compra" : "compras"}${avgDay && dayList.length ? ` · ${sum(dayList) > avgDay ? (sum(dayList) / avgDay).toFixed(1).replace(".", ",") + "× a média do dia" : "abaixo da média do dia"}` : ""}</div>
+          ${expRows(dayList)}<button class="ghost" style="margin-top:6px" onclick="MONEY.day=null;show('dinheiro',true)">Fechar dia</button></div>` : ""}`}
+        <img src="data:," alt="" style="display:none" onerror="const h=document.getElementById('heatcal');if(h)heatSwipe(h)"></section>
+      <section><h2>${chip("dinheiro", "📊")}Dia da semana<span class="meta" style="margin-left:auto;text-transform:none;letter-spacing:0">últimas 12 sem.</span></h2>
+        <div class="wdbars">${wdAvg.map((v, i) => `<div><em>${v ? short(v) : ""}</em><b style="height:${Math.max(3, (v / wdMax) * 70)}px;background:${color};opacity:${i === wdTop ? 1 : 0.4}"></b><span>${WD[i]}</span></div>`).join("")}</div>
+        ${wdAvg[wdTop] ? `<p class="meta" style="margin-top:6px">Você gasta mais ${["aos domingos", "às segundas", "às terças", "às quartas", "às quintas", "às sextas", "aos sábados"][wdTop]}.</p>` : ""}</section>
       <section><h2>${chip("dinheiro", "📈")}Últimos 6 meses${M.cat ? " · " + esc(cat(M.cat)[2]) : ""}</h2><div class="days months">${months.map((x, i) => `<div onclick="MONEY.off=${x.off};MONEY.day=null;show('dinheiro',true)" style="cursor:pointer"><em>${x.v ? short(x.v) : ""}</em><b style="height:${Math.max(3, (x.v / mmax) * 64)}px;animation-delay:${i * 0.05}s;opacity:${x.k === mk ? 1 : 0.45};background:${color}"></b><span${x.k === mk ? ' style="color:var(--ink);font-weight:700"' : ""}>${esc(x.l)}</span></div>`).join("")}</div></section>
       ${srcs.length ? `<section><h2>${chip("dinheiro", "💳")}Por cartão e forma de pagamento</h2>${srcs.map(([k, v]) => `<div class="pick${M.src === k ? " on" : ""}" onclick="MONEY.src=MONEY.src==='${k}'?null:'${k}';MONEY.day=null;show('dinheiro',true)"><div style="display:flex;justify-content:space-between"><span>${esc(PAYK[k] || k)}</span><span class="amt">${money(v)}</span></div><div class="bar"><i style="width:${(v / srcs[0][1]) * 100}%;background:#0891b2"></i></div></div>`).join("")}${M.src ? `<p class="meta">Filtrando por ${esc(PAYK[M.src] || M.src)}. Toque de novo para tirar.</p>` : ""}</section>` : ""}
       ${cats.length ? `<section><h2>${chip("dinheiro", "📊")}Por categoria</h2>${cats.map(([c, v]) => `<div class="pick${M.cat === c ? " on" : ""}" style="--c:${cat(c)[1]}" onclick="MONEY.cat=MONEY.cat==='${c}'?null:'${c}';MONEY.day=null;show('dinheiro',true)"><div style="display:flex;justify-content:space-between"><span>${cat(c)[0]} ${esc(cat(c)[2])} <span class="meta">${Math.round((v / sum(monthAllCats)) * 100)}%</span></span><span class="amt">${money(v)}</span></div><div class="bar"><i style="width:${(v / cats[0][1]) * 100}%"></i></div></div>`).join("")}</section>` : ""}
       ${shops.length ? `<section><h2>${chip("dinheiro", "🏪")}Onde mais gastou</h2>${shops.map(([n, v, c]) => `<div class="row" onclick="moneySearch('${esc(n).replace(/'/g, "")}')" style="cursor:pointer"><div class="emoji" style="--c:var(--dinheiro)">${n.slice(0, 1)}</div><div class="grow">${esc(n)}<div class="meta">${c} ${c === 1 ? "compra" : "compras"}</div></div><div class="amt">${money(v)}</div></div>`).join("")}</section>` : ""}
-      <section><h2>${chip("dinheiro", "🧾")}Gastos</h2><input id="msearch" class="search" type="search" placeholder="Buscar (loja, categoria, valor…)" value="${esc(M.q)}" oninput="MONEY.q=this.value;fillExpList()">
+      ${recurring.length ? `<section><h2>${chip("dinheiro", "🔁")}Recorrentes<span class="meta" style="margin-left:auto;text-transform:none;letter-spacing:0">~${money(recurring.reduce((a, r) => a + r.avg, 0))}/mês</span></h2>${recurring.map((r) => `<div class="row" onclick="moneySearch('${esc(r.m).replace(/'/g, "")}')"><div class="ibox" style="--c:var(--dinheiro)">${ico("receipt", 18)}</div><div class="grow">${esc(r.m)}<div class="meta">${r.n} de 6 meses · último ${esc(fmtDate(r.last.slice(0, 10)))}</div></div><div class="amt">${money(r.avg)}</div></div>`).join("")}</section>` : ""}
+      <section><h2 class="secthead">${chip("dinheiro", "🧾")}Gastos<span class="seg mini" style="margin-left:auto"><button class="${M.sort === "data" ? "on" : ""}" onclick="MONEY.sort='data';fillExpList();this.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===this))">Data</button><button class="${M.sort === "valor" ? "on" : ""}" onclick="MONEY.sort='valor';fillExpList();this.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===this))">Valor</button></span></h2>
+<input id="msearch" class="search" type="search" placeholder="Buscar (loja, categoria, valor…)" value="${esc(M.q)}" oninput="MONEY.q=this.value;fillExpList()">
         <div id="explist"></div></section>
       <img src="data:," alt="" style="display:none" onerror="fillExpList()">`;
   },
@@ -588,7 +627,7 @@ const views = {
       return `<div class="row" ${rowAttr("shopping", i)}><div class="emoji" style="--c:var(--compras)">${ico}</div><div class="grow">${esc(i.item)}${i.qty ? ` <span class="meta">× ${esc(i.qty)}</span>` : ""}
         <div class="meta">${esc([i.store, i.order_date && "pedido " + fmtDate(i.order_date), i.eta && !/entregue/.test(s2) && "previsão " + fmtDate(i.eta), i.delivered_at && "chegou " + fmtDate(i.delivered_at), i.order_no && "nº " + i.order_no, i.for_whom && "para " + i.for_whom].filter(Boolean).join(" · "))}</div>
         ${i.tracking || i.link ? `<div class="meta">${i.tracking ? (/^https?:/.test(i.tracking) ? `<a href="${esc(i.tracking)}" target="_blank" rel="noopener">rastrear</a>` : "rastreio " + esc(i.tracking)) : ""}${i.tracking && i.link ? " · " : ""}${i.link ? `<a href="${esc(i.link)}" target="_blank" rel="noopener">ver no site</a>` : ""}</div>` : ""}</div>
-        <div style="text-align:right">${i.price != null ? `<div class="amt">${money(i.price, i.currency)}</div>` : ""}<span class="tag">${esc(tag)}</span></div></div>`; };
+        <div style="text-align:right">${i.price != null ? `<div class="amt">${money(i.price, i.currency)}</div>` : ""}<span class="badge ${/atras/.test(tag) ? "red" : /hoje|amanhã/.test(tag) ? "amber" : "gray"}" style="display:inline-block;margin-top:4px">${esc(tag)}</span></div></div>`; };
     const groups = {};
     for (const i of want) (groups[(i.list || "outros").toLowerCase()] ||= []).push(i);
     const names = Object.keys(groups).sort((a, b) => a === "outros" ? 1 : b === "outros" ? -1 : a.localeCompare(b, "pt-BR"));
@@ -596,7 +635,15 @@ const views = {
     for (const i of bought) { const k = when(i) ? new Date(when(i) + "T12:00:00").toLocaleDateString("pt-BR", { month: "long", year: "numeric" }) : "sem data"; (byMonth[k] ||= []).push(i); }
     return `<div class="hero" style="background:linear-gradient(135deg,#0d9488,#2563eb)"><div class="line">Comprado este mês</div><div class="hi">${money(monthSpent)}</div>
         <div class="line">${coming.length} a caminho · ${want.length} para comprar${brl(want) ? " (" + money(brl(want)) + ")" : ""} · ${bought.length} comprados</div></div>`
-      + (coming.length ? `<section><h2>${chip("compras", "🚚")}A caminho</h2>${coming.map(ordRow).join("")}</section>` : "")
+      + (coming.length ? (() => {
+        const t0 = new Date(); const days = [...Array(14)].map((_, k) => { const d = new Date(t0); d.setDate(d.getDate() + k); return d.toLocaleDateString("en-CA"); });
+        const on = (k) => coming.filter((i) => (i.eta || "").slice(0, 10) === k);
+        const late = coming.filter((i) => i.eta && dayDiff(i.eta) < 0), none = coming.filter((i) => !i.eta), far = coming.filter((i) => i.eta && dayDiff(i.eta) >= 14);
+        const strip = `<div class="dstrip">${days.map((k, n) => { const c = on(k).length, d = new Date(k + "T12:00:00");
+          return `<a class="dcell${c ? " has" : ""}${n === 0 ? " today" : ""}"${c ? ` href="#dl-${k}" onclick="event.preventDefault();document.getElementById('dl-${k}').scrollIntoView({behavior:'smooth',block:'center'})"` : ""}><span>${n === 0 ? "hoje" : WD[d.getDay()]}</span><b>${d.getDate()}</b><i>${c ? c : ""}</i></a>`; }).join("")}</div>`;
+        const grp = (id, title, xs, cls = "") => xs.length ? `<div class="tgroup ${cls}" id="${id}"><span>${title}</span><span>${xs.length}</span></div>${xs.map(ordRow).join("")}` : "";
+        return `<section><h2 class="secthead">${chip("compras", "🚚")}Entregas<span class="more">${coming.length} ${coming.length === 1 ? "pedido aberto" : "pedidos abertos"}</span></h2>${strip}
+          ${grp("dl-late", "Atrasadas", late, "red")}${days.map((k, n) => grp("dl-" + k, n === 0 ? "Hoje" : n === 1 ? "Amanhã" : fmtDate(k), on(k))).join("")}${grp("dl-far", "Mais adiante", far)}${grp("dl-none", "Sem previsão", none)}</section>`; })() : "")
       + `<h3 class="part">🛍️ Quero comprar</h3>`
       + (want.length ? names.map((g) => `<section><h2>${chip("compras", LISTE[g] || "📦")}${esc(g)}</h2>${shopRows(groups[g])}</section>`).join("")
         : `<section><p class="empty">Nada na lista. Toque no + para adicionar.</p></section>`)
@@ -664,10 +711,12 @@ function eventRow(e) {
   const t = e.start.length > 10 ? e.start.slice(11, 16) : "dia todo";
   const d = new Date(e.start.slice(0, 10) + "T12:00:00");
   return `<div class="row" ${rowAttr("event", e)}><div class="emoji" style="--c:var(--agenda);flex-direction:column;line-height:1;font-size:15px;font-weight:750;color:var(--agenda)">${d.getDate()}<span style="font-size:9px;font-weight:600;text-transform:uppercase">${WD[d.getDay()]}</span></div>
-    <div class="grow">${esc(e.title)}<div class="meta">${esc([dayDiff(e.start) <= 1 ? fmtDate(e.start).split(" ")[0] : "", t, e.location].filter(Boolean).join(" · "))}</div></div></div>`;
+    <div class="grow">${esc(e.title)}<div class="meta">${esc([dayDiff(e.start) <= 1 ? fmtDate(e.start).split(" ")[0] : "", t + (e.end && e.end.length > 10 ? "–" + e.end.slice(11, 16) : ""), e.location, e.repeat && "toda semana"].filter(Boolean).join(" · "))}</div></div></div>`;
 }
-const MONEY = { off: 0, cat: null, src: null, day: null, q: "" };
-const PAYK = { xp: "💳 Cartão XP", pai: "💳 Cartão do pai", pix: "⚡ Pix", debit: "🏧 Débito", outro: "✍️ Lançado pelas AIs" };
+const MONEY = { off: 0, cat: null, src: null, day: null, q: "", view: "mes", sort: "data" };
+function moneyMonth(d) { MONEY.off = Math.min(0, MONEY.off + d); MONEY.day = null; show("dinheiro", true); }
+function heatSwipe(el) { let x0 = null; el.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; }, { passive: true }); el.addEventListener("touchend", (e) => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) moneyMonth(dx < 0 ? 1 : -1); }); }
+const PAYK = { xp: "💳 Cartão XP", pai: "💳 Cartão do pai", pix: "⚡ Pix", debit: "🏧 Débito", outro: "⏳ Lançamentos futuros" };
 const sum = (xs) => xs.reduce((a, e) => a + e.amount, 0);
 const short = (v) => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1).replace(".", ",") + "k" : String(Math.round(v));
 const payKind = (e) => e.source === "cartao_pai" ? "pai" : e.payment === "pix" ? "pix" : e.payment === "debit" ? "debit" : e.source === "openfinance_xp" ? "xp" : "outro";
@@ -692,6 +741,7 @@ function fillExpList() {
     .filter((e) => (!e.currency || e.currency === "BRL") && (!M.cat || (e.category || "other") === M.cat) && (!M.src || payKind(e) === M.src))
     .filter((e) => q ? [e.description, merchant(e.description), cat(e.category)[2], e.date, String(e.amount)].join(" ").toLowerCase().includes(q) : e.date.startsWith(mk))
     .sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
+  if (M.sort === "valor") { const top = xs.slice().sort((a, b) => b.amount - a.amount).slice(0, 80); el.innerHTML = (q ? `<p class="meta">${xs.length} resultados em 12 meses · ${money(sum(xs))}</p>` : "") + (top.length ? expRows(top) : `<p class="empty">Nada encontrado.</p>`); return; }
   const byD = {}; for (const e of xs) (byD[e.date.slice(0, 10)] ||= []).push(e);
   el.innerHTML = (q ? `<p class="meta">${xs.length} resultados em 12 meses · ${money(sum(xs))}</p>` : "") + (xs.length ? Object.entries(byD).slice(0, 60).map(([d, es]) => `<div class="dayhead"><span>${esc(fmtDate(d))}</span><span>${money(sum(es))}</span></div>${expRows(es)}`).join("") : `<p class="empty">Nada encontrado.</p>`);
 }
@@ -793,6 +843,7 @@ async function show(tab, quiet) {
 $("#nav").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.tab); });
 
 const LABELS = { title: "Título", start: "Início", end: "Fim", all_day: "Dia inteiro", location: "Local", notes: "Notas",
+  repeat: "Repetir (weekly = toda semana)", days: "Dias da semana (ex. ter,qui)", until: "Repete até (vazio = sempre)",
   name: "Nome", birthday: "Aniversário (MM-DD, ex. 03-12)", relation: "Relação", phone: "Telefone", text: "Tópico", person: "Com quem",
   due: "Até quando", done: "Feito", date: "Data (vazio = hoje)", amount: "Valor", currency: "Moeda (BRL se vazio)", description: "Descrição",
   category: "Categoria", payment: "Pagamento (cartão, pix…)", trip_id: "Viagem", destination: "Destino", start_date: "Ida", end_date: "Volta",

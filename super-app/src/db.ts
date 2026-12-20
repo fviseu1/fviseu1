@@ -102,9 +102,35 @@ export async function list(db: D1Database, type: string, opts: ListOpts = {}) {
     }
   }
   const limit = Math.min(Math.max(Number(opts.limit) || 100, 1), 3000);
+  // Weekly routines: listed by date range as one row per occurrence instead of their first date.
+  const expand = type === "event" && !!opts.from;
+  if (expand) where.push("repeat IS NULL");
   const sql = `SELECT * FROM ${e.table} ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY ${e.orderBy} LIMIT ${limit}`;
   const { results } = await db.prepare(sql).bind(...vals).all();
-  return results;
+  if (!expand) return results;
+  const to = opts.to || addDays(String(opts.from).slice(0, 10), 60);
+  const { results: rec } = await db
+    .prepare("SELECT * FROM events WHERE repeat IS NOT NULL AND start <= ? AND (until IS NULL OR until >= ?)")
+    .bind(to + "\uffff", String(opts.from).slice(0, 10))
+    .all();
+  const occ = rec.flatMap((r) => occurrences(r, String(opts.from).slice(0, 10), to.slice(0, 10)));
+  return [...results, ...occ].sort((a, b) => String(a.start).localeCompare(String(b.start))).slice(0, limit);
+}
+
+const WEEKDAY: Record<string, number> = { dom: 0, domingo: 0, sun: 0, seg: 1, segunda: 1, mon: 1, ter: 2, terca: 2, "terça": 2, tue: 2, qua: 3, quarta: 3, wed: 3,
+  qui: 4, quinta: 4, thu: 4, sex: 5, sexta: 5, fri: 5, sab: 6, "sáb": 6, sabado: 6, "sábado": 6, sat: 6 };
+export function weekdays(r: Row): number[] {
+  const ds = String(r.days || "").toLowerCase().replace(/\be\b/g, " ").split(/[\s,;/]+/).map((x) => (x.trim() in WEEKDAY ? WEEKDAY[x.trim()] : /^[0-6]$/.test(x.trim()) ? Number(x) : -1)).filter((x) => x >= 0);
+  return ds.length ? [...new Set(ds)] : [new Date(String(r.start).slice(0, 10) + "T12:00:00Z").getUTCDay()];
+}
+/** Dates of a weekly routine between from and to (inclusive), as event rows. */
+export function occurrences(r: Row, from: string, to: string): Row[] {
+  const first = String(r.start).slice(0, 10), t0 = String(r.start).slice(10), t1 = r.end ? String(r.end).slice(10) : "";
+  const last = r.until ? String(r.until).slice(0, 10) : to;
+  const wd = weekdays(r), out: Row[] = [];
+  for (let d = from > first ? from : first; d <= to && d <= last; d = addDays(d, 1))
+    if (wd.includes(new Date(d + "T12:00:00Z").getUTCDay())) out.push({ ...r, start: d + t0, end: t1 ? d + t1 : null, occurrence: 1 });
+  return out;
 }
 
 export async function update(db: D1Database, type: string, id: number, input: Row) {
