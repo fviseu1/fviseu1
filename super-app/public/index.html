@@ -106,6 +106,11 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 .seg{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
 .seg button{background:var(--card);color:var(--ink);box-shadow:var(--shadow);padding:7px 12px;border-radius:99px;font-size:14px;white-space:nowrap;font-weight:550}
 .seg button[aria-pressed=true]{background:var(--c,var(--violet));color:#fff}
+.wx{display:flex;gap:6px;margin-top:10px;overflow-x:auto}.wx div{flex:none;min-width:46px;background:#ffffff26;border-radius:12px;padding:6px 4px;display:flex;flex-direction:column;align-items:center;font-size:12px;color:#fff}.wx b{font-size:18px;line-height:1.3}.wx small{opacity:.85}
+.flightcard{background:linear-gradient(135deg,#0c4a6e,#0891b2);color:#fff;cursor:pointer}.flightcard .meta{color:#e0f2fe}.flightcard .tag{background:#ffffff2e;color:#fff}
+.fc-top{display:flex;justify-content:space-between;align-items:center;font-weight:650;font-size:14px}
+.fc-route{display:flex;align-items:center;gap:10px;margin:10px 0 6px;font-size:30px;letter-spacing:1px}.fc-route i{flex:1;height:2px;background:repeating-linear-gradient(90deg,#fff 0 6px,transparent 6px 12px);position:relative}.fc-route i::after{content:"✈";position:absolute;left:50%;top:-12px;font-size:16px;font-style:normal}
+.months{height:96px}.months em{font-style:normal;font-size:11px;color:var(--muted)}
 .cal .calhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.cal .calhead h2{text-transform:none;font-size:16px;color:var(--ink);letter-spacing:0}
 .cal .calhead .ghost{width:40px;height:40px;padding:0;font-size:22px}
 .cal .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
@@ -219,28 +224,74 @@ function countdown(t) {
   if (b >= 0) return "acontecendo agora";
   return "já foi";
 }
+// Weather from Open-Meteo (free, no key). Cached for 30 min per place.
+const WMO = (c) => c === 0 ? ["☀️", "céu limpo"] : c <= 2 ? ["🌤️", "poucas nuvens"] : c === 3 ? ["☁️", "nublado"] : c <= 48 ? ["🌫️", "neblina"] : c <= 57 ? ["🌦️", "garoa"] : c <= 67 ? ["🌧️", "chuva"] : c <= 77 ? ["🌨️", "neve"] : c <= 82 ? ["🌧️", "pancadas"] : c <= 86 ? ["🌨️", "neve"] : ["⛈️", "tempestade"];
+async function cached(key, fn) {
+  try { const c = JSON.parse(localStorage.getItem(key) || "null"); if (c && Date.now() - c.t < 18e5) return c.v; } catch {}
+  const v = await fn(); try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), v })); } catch {} return v;
+}
+async function geo(place) {
+  return cached("geo:" + place, async () => {
+    const name = place.split(",")[0].split(" e ")[0].trim();
+    const r = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=pt&name=${encodeURIComponent(name)}`)).json();
+    const g = r.results && r.results[0]; return g ? { lat: g.latitude, lon: g.longitude, tz: g.timezone } : null;
+  });
+}
+async function weather(lat, lon, from, to) {
+  return cached(`wx:${lat.toFixed(2)},${lon.toFixed(2)}:${from || ""}`, async () => {
+    const q = `latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto` + (from ? `&start_date=${from}&end_date=${to}` : "&forecast_days=1");
+    return (await fetch(`https://api.open-meteo.com/v1/forecast?${q}`)).json();
+  });
+}
+async function tripWeather(t) {
+  try {
+    const d = dayDiff(t.start_date); if (d > 15 || (t.end_date && dayDiff(t.end_date) < 0)) return null;
+    const g = await geo(t.destination || t.name); if (!g) return null;
+    const from = d < 0 ? new Date().toLocaleDateString("en-CA") : t.start_date;
+    let to = t.end_date || t.start_date; const max = new Date(); max.setDate(max.getDate() + 15); if (to > max.toLocaleDateString("en-CA")) to = max.toLocaleDateString("en-CA");
+    const w = await weather(g.lat, g.lon, from, to); const dd = w.daily; if (!dd) return null;
+    return dd.time.map((k, i) => ({ k, code: dd.weather_code[i], hi: Math.round(dd.temperature_2m_max[i]), lo: Math.round(dd.temperature_2m_min[i]), rain: dd.precipitation_probability_max[i] }));
+  } catch { return null; }
+}
+const wxStrip = (days) => days && days.length ? `<div class="wx">${days.slice(0, 7).map((x) => `<div><span>${WD[new Date(x.k + "T12:00:00").getDay()]}</span><b>${WMO(x.code)[0]}</b><span>${x.hi}°/${x.lo}°</span>${x.rain >= 40 ? `<small>${x.rain}%</small>` : ""}</div>`).join("")}</div>` : "";
+async function fillTripWx(id) {
+  const t = ROWS["trip:" + id]; const el = document.getElementById("tripwx"); if (!t || !el) return;
+  const days = await tripWeather(t); if (days && days[0]) el.textContent = `${WMO(days[0].code)[0]} ${days[0].hi}°/${days[0].lo}° lá`;
+}
 function greet() { const h = new Date().getHours(); return h < 5 ? "Boa noite" : h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"; }
 
 const views = {
   async hoje() {
-    const s = await call("/api/summary?days=7");
+    const [s, flights, orders, wxNow] = await Promise.all([call("/api/summary?days=7"), get("trip_item", `kind=flight&from=${new Date().toLocaleDateString("en-CA")}&limit=20`).catch(() => []),
+      get("shopping", "limit=200").catch(() => []), weather(-23.55, -46.63).catch(() => null)]);
+    const fl = flights.filter((f) => f.start && new Date(f.start) > new Date()).sort((a, b) => a.start.localeCompare(b.start))[0];
+    const coming = orders.filter((i) => /pedido|caminho/i.test(i.status || "")).sort((a, b) => String(a.eta || "9").localeCompare(String(b.eta || "9")));
     keep("event", s.events); keep("topic", s.topics); keep("trip", s.trips); keep("shopping", s.shopping || []); keep("person", s.birthdays);
     const brl = s.expenses.month.find((m) => m.currency === "BRL");
     const next = s.events[0], trip = s.trips.find((t) => !t.end_date || dayDiff(t.end_date) >= 0), shop = s.shopping || [];
     const bits = [s.events.length ? `${s.events.length} ${s.events.length === 1 ? "compromisso" : "compromissos"} na semana` : "semana livre na agenda",
       trip ? `${trip.name} ${countdown(trip)}` : ""].filter(Boolean);
     return `
-      <div class="hero"><div class="hi">${greet()} 👋</div><div class="line">${esc(bits.join(" · "))}</div></div>
+      <div class="hero"><div class="hi">${greet()} 👋</div><div class="line">${esc(bits.join(" · "))}</div>
+        ${wxNow && wxNow.current ? `<div class="line" style="margin-top:6px;font-size:15px">${WMO(wxNow.current.weather_code)[0]} São Paulo agora ${Math.round(wxNow.current.temperature_2m)}° · ${esc(WMO(wxNow.daily.weather_code[0])[1])}, ${Math.round(wxNow.daily.temperature_2m_max[0])}°/${Math.round(wxNow.daily.temperature_2m_min[0])}°${wxNow.daily.precipitation_probability_max[0] >= 40 ? ` · ☔ ${wxNow.daily.precipitation_probability_max[0]}%` : ""}</div>` : ""}</div>
+      ${fl ? (() => { const d = dayDiff(fl.start); const tr = s.trips.find((t) => t.id === fl.trip_id);
+        return `<section class="flightcard" ${rowAttr("trip_item", fl)}><div class="fc-top"><span>✈️ Próximo voo</span><span class="tag">${d === 0 ? "hoje" : d === 1 ? "amanhã" : "em " + d + " dias"}</span></div>
+          <div class="fc-route"><b>${esc(fl.origin || (fl.title.match(/[A-Z]{3}/g) || [])[0] || "")}</b><i></i><b>${esc(fl.destination || (fl.title.match(/[A-Z]{3}/g) || [])[1] || "")}</b></div>
+          <div class="meta">${esc([fmtDate(fl.start.slice(0, 10)), fl.start.slice(11, 16), [fl.airline, fl.flight_no].filter(Boolean).join(" ") || fl.title, fl.confirmation && "cód. " + fl.confirmation, fl.seat && "assento " + fl.seat, tr && tr.name].filter(Boolean).join(" · "))}</div>
+          ${d <= 1 && d >= 0 ? `<div class="meta" style="margin-top:4px">${Math.max(0, Math.round((new Date(fl.start) - Date.now()) / 36e5))} h para embarcar</div>` : ""}</section>`; })() : ""}
+      ${coming.length ? `<section><h2>${chip("compras", "🚚")}Encomendas</h2>${coming.slice(0, 4).map((i) => { const d = i.eta ? dayDiff(i.eta) : null;
+        return `<div class="row" ${rowAttr("shopping", i)}><div class="emoji" style="--c:var(--compras)">${/caminho/i.test(i.status) ? "🚚" : "📦"}</div><div class="grow">${esc(i.item)}<div class="meta">${esc([i.store, i.status].filter(Boolean).join(" · "))}</div></div><div class="when ${d !== null && d <= 1 ? "soon" : ""}">${d === null ? "" : d === 0 ? "hoje" : d === 1 ? "amanhã" : d > 1 ? "em " + d + " d" : "atrasado"}</div></div>`; }).join("")}</section>` : ""}
       <div class="tiles">
         <div class="tile" style="--c:var(--dinheiro)" data-go="dinheiro"><div class="k">💰 Gastos do mês</div><div class="v">${money(brl ? brl.total : 0)}</div><div class="s">${brl ? brl.n : 0} despesas</div></div>
         <div class="tile" style="--c:var(--agenda)" data-go="agenda"><div class="k">📅 Próximo</div><div class="v">${next ? esc(fmtDate(next.start.slice(0, 10))) : "—"}</div><div class="s">${next ? esc((next.start.length > 10 ? next.start.slice(11, 16) + " · " : "") + next.title) : "nada marcado"}</div></div>
-        <div class="tile" style="--c:var(--viagens)" data-go="viagens"><div class="k">${trip ? tripEmoji(trip) : "🧳"} Viagem</div><div class="v">${trip ? esc(countdown(trip)) : "—"}</div><div class="s">${trip ? esc(trip.name) : "nenhuma planejada"}</div></div>
+        <div class="tile" style="--c:var(--viagens)" data-go="viagens"><div class="k">${trip ? tripEmoji(trip) : "🧳"} Viagem</div><div class="v">${trip ? esc(countdown(trip)) : "—"}</div><div class="s">${trip ? esc(trip.name) : "nenhuma planejada"}</div><div class="s" id="tripwx"></div></div>
         <div class="tile" style="--c:var(--compras)" data-go="compras"><div class="k">🛍️ Para comprar</div><div class="v">${shop.length} ${shop.length === 1 ? "item" : "itens"}</div><div class="s">${shop[0] ? esc(shop.slice(0, 3).map((i) => i.item).join(", ")) : "lista vazia"}</div></div>
       </div>
       <section><h2>${chip("agenda", "📅")}Próximos 7 dias</h2>${list(s.events, (e) => eventRow(e), "Nada na agenda.")}</section>
       ${s.birthdays.length ? `<section><h2>${chip("pessoas", "🎂")}Aniversários</h2>${s.birthdays.map((p) => `
         <div class="row" ${rowAttr("person", p)}><div class="avatar" style="background:${hue(p.name)}">${esc(initials(p.name))}</div><div class="grow">${esc(p.name)}${p.turns ? ` <span class="meta">faz ${p.turns}</span>` : ""}</div><div class="when ${p.in_days <= 3 ? "soon" : ""}">${fmtDate(p.on)}</div></div>`).join("")}</section>` : ""}
-      ${s.topics.length ? `<section><h2>${chip("topicos", "💬")}Para conversar</h2>${topicRows(s.topics)}</section>` : ""}`;
+      ${s.topics.length ? `<section><h2>${chip("topicos", "💬")}Para conversar</h2>${topicRows(s.topics)}</section>` : ""}`
+      + (trip ? `<img src="data:," alt="" style="display:none" onerror="fillTripWx(${trip.id})">` : "");
   },
   async agenda() {
     const today = new Date().toLocaleDateString("en-CA");
@@ -273,7 +324,13 @@ const views = {
   },
   async dinheiro() {
     const d = new Date(); const from = new Date(d.getFullYear(), d.getMonth(), 1).toLocaleDateString("en-CA");
-    const ex = await get("expense", `from=${from}&limit=500`);
+    const from6 = new Date(d.getFullYear(), d.getMonth() - 5, 1).toLocaleDateString("en-CA");
+    const ex6 = await get("expense", `from=${from6}&limit=2000`);
+    const ex = ex6.filter((e) => e.date >= from);
+    const months = [...Array(6)].map((_, i) => { const m0 = new Date(d.getFullYear(), d.getMonth() - 5 + i, 1); const k = m0.toLocaleDateString("en-CA").slice(0, 7);
+      return [m0.toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""), ex6.filter((e) => e.date.startsWith(k) && (!e.currency || e.currency === "BRL")).reduce((a, e) => a + e.amount, 0)]; });
+    const mmax = Math.max(1, ...months.map((x) => x[1]));
+    const dayN = d.getDate(), lastSame = ex6.filter((e) => { const p = new Date(d.getFullYear(), d.getMonth() - 1, 1).toLocaleDateString("en-CA").slice(0, 7); return e.date.startsWith(p) && Number(e.date.slice(8, 10)) <= dayN && (!e.currency || e.currency === "BRL"); }).reduce((a, e) => a + e.amount, 0);
     const byCat = {};
     for (const e of ex) if (!e.currency || e.currency === "BRL") byCat[e.category || "outros"] = (byCat[e.category || "outros"] || 0) + e.amount;
     const total = Object.values(byCat).reduce((a, b) => a + b, 0);
@@ -283,7 +340,9 @@ const views = {
     const dmax = Math.max(1, ...days.map((x) => x[1]));
     return `<section><h2>${chip("dinheiro", "💰")}${esc(d.toLocaleDateString("pt-BR", { month: "long" }))}</h2><div class="big">${money(total)}</div>
         <div class="meta">${ex.length} despesas${[...new Set(ex.filter((e) => e.currency && e.currency !== "BRL").map((e) => e.currency))].map((c) => ` · ${money(ex.filter((e) => e.currency === c).reduce((a, e) => a + e.amount, 0), c)}`).join("")}</div>
+        ${lastSame ? `<div class="meta" style="margin-top:4px">${(() => { const t0 = ex.filter((e) => !e.currency || e.currency === "BRL").reduce((a, e) => a + e.amount, 0); const diff = t0 - lastSame; return `${diff > 0 ? "▲" : "▼"} ${money(Math.abs(diff))} ${diff > 0 ? "a mais" : "a menos"} que até o dia ${dayN} do mês passado`; })()}</div>` : ""}
         <div class="days">${days.map(([l, v], i) => `<div><b style="height:${Math.max(3, (v / dmax) * 64)}px;animation-delay:${i * 0.04}s;opacity:${v ? 1 : 0.25}"></b><span>${l}</span></div>`).join("")}</div></section>
+      <section><h2>${chip("dinheiro", "📈")}Últimos 6 meses</h2><div class="days months">${months.map(([l, v], i) => `<div><em>${v ? (v >= 1000 ? (v / 1000).toFixed(1).replace(".", ",") + "k" : Math.round(v)) : ""}</em><b style="height:${Math.max(3, (v / mmax) * 64)}px;animation-delay:${i * 0.05}s;opacity:${i === 5 ? 1 : 0.55}"></b><span>${esc(l)}</span></div>`).join("")}</div></section>
       ${cats.length ? `<section><h2>${chip("dinheiro", "📊")}Por categoria</h2>${cats.map(([c, v]) => `<div style="padding:6px 0;--c:${cat(c)[1]}"><div style="display:flex;justify-content:space-between"><span>${cat(c)[0]} ${esc(cat(c)[2])}</span><span class="amt">${money(v)}</span></div><div class="bar"><i style="width:${(v / max) * 100}%"></i></div></div>`).join("")}</section>` : ""}
       <section><h2>${chip("dinheiro", "🧾")}Despesas</h2>${list(ex, (e) => `
         <div class="row" ${rowAttr("expense", e)}><div class="emoji" style="--c:${cat(e.category)[1]}">${cat(e.category)[0]}</div><div class="grow">${esc(e.description)}<div class="meta">${esc([fmtDate(e.date), e.payment, e.source].filter(Boolean).join(" · "))}</div></div><div class="amt">${money(e.amount, e.currency)}</div></div>`, "Nenhuma despesa este mês.")}</section>`;
@@ -294,11 +353,12 @@ const views = {
     const items = await get("trip_item", "limit=500");
     const upcoming = trips.filter((t) => !t.end_date || dayDiff(t.end_date) >= 0).sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)));
     const past = trips.filter((t) => t.end_date && dayDiff(t.end_date) < 0);
+    const WX = {}; await Promise.all(upcoming.slice(0, 6).map(async (t) => { WX[t.id] = await tripWeather(t); }));
     const card = (t, i) => `<div class="card trip"><div class="top" style="background:${TRIP_GRAD[i % TRIP_GRAD.length]}" ${rowAttr("trip", t)}>
         <span class="big-emoji">${tripEmoji(t)}</span><h3>${esc(t.name)}</h3>
         <div class="meta">${esc(t.destination || "")}${t.start_date ? " · " + fmtDate(t.start_date) : ""}${t.end_date ? " a " + fmtDate(t.end_date) : ""}</div>
-        ${countdown(t) ? `<span class="pill">${esc(countdown(t))}</span>` : ""}</div>
-      <div class="items">${list(items.filter((x) => x.trip_id === t.id), (x) => `<div class="row" ${rowAttr("trip_item", x)}><div class="emoji" style="--c:var(--viagens)">${KIND[x.kind] || "📌"}</div><div class="grow">${esc(x.title)}<div class="meta">${esc([fmtDate(x.start), x.confirmation && "cód. " + x.confirmation].filter(Boolean).join(" · "))}</div></div></div>`, "Sem voos ou reservas ainda.")}</div></div>`;
+        ${countdown(t) ? `<span class="pill">${esc(countdown(t))}</span>` : ""}${wxStrip(WX[t.id])}</div>
+      <div class="items">${list(items.filter((x) => x.trip_id === t.id).sort((a, b) => String(a.start).localeCompare(String(b.start))), (x) => `<div class="row" ${rowAttr("trip_item", x)}><div class="emoji" style="--c:var(--viagens)">${KIND[x.kind] || "📌"}</div><div class="grow">${esc(x.title)}<div class="meta">${esc([fmtDate(x.start), x.end && x.kind !== "flight" && "até " + fmtDate(x.end), x.confirmation && "cód. " + x.confirmation, x.seat && "assento " + x.seat, x.terminal && "terminal " + x.terminal, x.address].filter(Boolean).join(" · "))}</div></div>${x.cost ? `<div class="amt">${money(x.cost, x.currency)}</div>` : ""}</div>`, "Sem voos ou reservas ainda.")}</div></div>`;
     // Destinations visited 2+ times (e.g. Rio) get their own collapsible section.
     const cityOf = (t) => (t.destination || "").split(",")[0].trim().toLowerCase();
     const byCity = {};
