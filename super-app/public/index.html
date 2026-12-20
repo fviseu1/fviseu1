@@ -19,7 +19,10 @@
   --shadow:0 1px 2px #1018280d,0 1px 3px #1018280a;
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;color-scheme:light}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.4;
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{margin:0;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.4}
+/* The page scrolls inside #scroll, so iOS never moves the fixed tab bar */
+#scroll{position:fixed;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;
   padding:env(safe-area-inset-top) 0 calc(84px + env(safe-area-inset-bottom))}
 header{padding:18px 18px 4px;display:flex;align-items:center;gap:10px}
 header .logo{width:34px;height:34px;border-radius:10px;flex:none;box-shadow:0 4px 12px #2563eb33}
@@ -210,8 +213,10 @@ a{color:var(--violet)}
 </style>
 </head>
 <body>
+<div id="scroll">
 <header><img class="logo" src="/icon.svg?v=4" alt=""><div><h1 id="title">Hoje</h1><div class="sub" id="subtitle"></div></div></header>
 <main id="view"><div class="skel"></div><div class="skel"></div><div class="skel"></div></main>
+</div>
 
 <button class="fab" id="fab" aria-label="Adicionar">+</button>
 
@@ -823,7 +828,7 @@ async function show(tab, quiet) {
   $("#title").textContent = TITLES[tab];
   $("#subtitle").textContent = tab === "hoje" ? new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }) : "";
   for (const b of $("#nav").children) b.toggleAttribute("aria-current", b.dataset.tab === tab);
-  if (!quiet) { $("#view").innerHTML = `<div class="skel"></div><div class="skel"></div>`; scrollTo(0, 0); }
+  if (!quiet) { $("#view").innerHTML = `<div class="skel"></div><div class="skel"></div>`; $("#scroll").scrollTop = 0; }
   try {
     const html = await views[tab]();
     if (current !== tab) return;
@@ -831,10 +836,10 @@ async function show(tab, quiet) {
     if (quiet) {
       // Keep the person's place: same open sections, same scroll. Skip if nothing changed.
       if (v.dataset.html === html) return;
-      const open = [...v.querySelectorAll("details")].map((d) => d.open), y = scrollY;
+      const open = [...v.querySelectorAll("details")].map((d) => d.open), y = $("#scroll").scrollTop;
       v.innerHTML = html;
       v.querySelectorAll("details").forEach((d, i) => { if (open[i] !== undefined) d.open = open[i]; });
-      scrollTo(0, y);
+      $("#scroll").scrollTop = y;
     } else v.innerHTML = html;
     v.dataset.html = html;
   }
