@@ -22,6 +22,24 @@ export async function create(db: D1Database, type: string, input: Row, source: s
   if (ignored.length)
     await logFeedback(db, source, "missing", `campos ignorados em ${type}: ${ignored.join(", ")}`, JSON.stringify(input).slice(0, 1000));
 
+  // Same online order sent again (by another AI or a daily import): same order number and the same store, order date
+  // or price (AIs spell store names differently). Keep one row and only fill its empty fields.
+  if (type === "shopping" && data.order_no) {
+    const same = (await db
+      .prepare(
+        `SELECT * FROM shopping WHERE lower(trim(order_no)) = lower(trim(?4))
+           AND (store IS NULL OR ?1 IS NULL OR lower(trim(store)) = lower(trim(?1))
+                OR order_date = ?2 OR price = ?3) ORDER BY id LIMIT 1`,
+      )
+      .bind(data.store ?? null, data.order_date ?? null, data.price ?? null, data.order_no)
+      .first()) as Row | null;
+    if (same) {
+      const fill = cols.filter((c) => data[c] !== null && (same[c] === null || same[c] === ""));
+      const row = fill.length ? await update(db, type, Number(same.id), Object.fromEntries(fill.map((c) => [c, data[c]]))) : same;
+      return { row, duplicate: true, ...(ignored.length ? { ignored } : {}) };
+    }
+  }
+
   const where = cols.map((c) => (data[c] === null ? `${c} IS NULL` : `${c} = ?`)).join(" AND ");
   const vals = cols.filter((c) => data[c] !== null).map((c) => data[c]);
   const dup = await db

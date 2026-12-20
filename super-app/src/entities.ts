@@ -164,7 +164,7 @@ export const ENTITIES: Record<string, Entity> = {
     },
     orderBy: "bought, needed_by IS NULL, needed_by, created_at DESC",
     searchable: ["item", "list", "store", "for_whom", "order_no", "notes"],
-    aliases: { site: "store", loja: "store", url: "link", cost: "price", amount: "price", valor: "price",
+    aliases: { title: "item", name: "item", produto: "item", site: "store", loja: "store", url: "link", cost: "price", amount: "price", valor: "price",
       delivery: "eta", previsao: "eta", entrega: "eta", pedido: "order_no", order: "order_no", rastreio: "tracking" },
   },
 };
