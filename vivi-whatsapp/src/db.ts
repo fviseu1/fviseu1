@@ -70,6 +70,25 @@ export interface UsageRow {
   created_at: number;
 }
 
+/** Pedido do Instinct: falar com um contato até cumprir um objetivo. */
+export interface Task {
+  id: number;
+  requester_chat: string; // conversa com o Instinct, para onde vai o resultado
+  contact_number: string; // só dígitos
+  contact_jid: string;
+  contact_lid: string; // id interno do contato, se o WhatsApp informar
+  contact_name: string;
+  objective: string;
+  status: "open" | "done" | "failed" | "closed"; // closed: encerrado por falta de resposta
+  out_count: number; // mensagens da Vivi para o contato
+  attempts: number; // falhas seguidas ao tratar a última resposta
+  notified: number; // 1 se já avisou o Instinct que está sem resposta
+  last_in_at: number;
+  handled_at: number; // até que instante as respostas do contato já foram tratadas
+  due_at: number;
+  created_at: number;
+}
+
 export interface Snapshot {
   day: string; // AAAA-MM-DD (Brasília)
   trader: string;
@@ -96,7 +115,52 @@ export class Store {
       CREATE TABLE IF NOT EXISTS identities (sender_id TEXT PRIMARY KEY, trader TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, trader TEXT, holding_id TEXT, text TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS outbound (id INTEGER PRIMARY KEY AUTOINCREMENT, to_number TEXT NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, requester_chat TEXT NOT NULL, contact_number TEXT NOT NULL, contact_jid TEXT NOT NULL, contact_lid TEXT NOT NULL DEFAULT '', contact_name TEXT NOT NULL, objective TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', out_count INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, last_in_at INTEGER NOT NULL DEFAULT 0, handled_at INTEGER NOT NULL DEFAULT 0, due_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, text TEXT NOT NULL, sent_at INTEGER, created_at INTEGER NOT NULL);
     `);
+  }
+
+  addTask(t: Pick<Task, "requester_chat" | "contact_number" | "contact_jid" | "contact_lid" | "contact_name" | "objective" | "due_at">, now = Date.now()): Task {
+    const r = this.db.prepare("INSERT INTO tasks (requester_chat, contact_number, contact_jid, contact_lid, contact_name, objective, due_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(t.requester_chat, t.contact_number, t.contact_jid, t.contact_lid, t.contact_name, t.objective, t.due_at, now);
+    return this.task(Number(r.lastInsertRowid))!;
+  }
+
+  task(id: number): Task | null {
+    return (this.db.prepare("SELECT * FROM tasks WHERE id = ?").get(id) as unknown as Task | undefined) ?? null;
+  }
+
+  openTasks(): Task[] {
+    return this.db.prepare("SELECT * FROM tasks WHERE status = 'open' ORDER BY id").all() as unknown as Task[];
+  }
+
+  /** Pedidos de uma conversa com o Instinct: os abertos e os encerrados há pouco. */
+  recentTasks(requesterChat: string, limit = 15): Task[] {
+    return (this.db.prepare("SELECT * FROM tasks WHERE requester_chat = ? ORDER BY (status = 'open') DESC, id DESC LIMIT ?").all(requesterChat, limit) as unknown as Task[]).reverse();
+  }
+
+  /** Pedido aberto com esse contato; ids = número, LID ou jid de quem escreveu. */
+  openTaskFor(...ids: string[]): Task | null {
+    const set = new Set(ids.filter(Boolean));
+    return this.openTasks().find((t) => set.has(t.contact_number) || set.has(t.contact_jid) || (!!t.contact_lid && set.has(t.contact_lid))) ?? null;
+  }
+
+  updateTask(id: number, patch: Partial<Omit<Task, "id">>): void {
+    const keys = Object.keys(patch) as (keyof typeof patch)[];
+    if (keys.length) this.db.prepare(`UPDATE tasks SET ${keys.map((k) => `${k} = ?`).join(", ")} WHERE id = ?`).run(...keys.map((k) => patch[k] as string | number), id);
+  }
+
+  /** Avisos para o Instinct ficam na fila até o envio dar certo (sobrevivem a queda e reinício). */
+  queueMessage(chatId: string, text: string): void {
+    this.db.prepare("INSERT INTO outbox (chat_id, text, created_at) VALUES (?, ?, ?)").run(chatId, text, Date.now());
+  }
+
+  unsentMessages(): { id: number; chat_id: string; text: string }[] {
+    return this.db.prepare("SELECT id, chat_id, text FROM outbox WHERE sent_at IS NULL ORDER BY id").all() as { id: number; chat_id: string; text: string }[];
+  }
+
+  markSent(id: number): void {
+    this.db.prepare("UPDATE outbox SET sent_at = ? WHERE id = ?").run(Date.now(), id);
   }
 
   addMessage(chatId: string, role: Role, content: string): void {

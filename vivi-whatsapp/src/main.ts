@@ -11,6 +11,7 @@ import { Store } from "./db.ts";
 import { cleanMentions, extractIncoming, type BotIds } from "./extract.ts";
 import { decide, isOwner, looksLikeTrade } from "./gate.ts";
 import { loadStart, resolveTrader } from "./league.ts";
+import { Tasks, type SendResult } from "./tasks.ts";
 import { startRoutines } from "./routines.ts";
 import { dashData, dashHtml } from "./dash.ts";
 
@@ -48,16 +49,22 @@ async function sendWithTyping(jid: string, text: string, quoted?: any): Promise<
 }
 
 /** Mensagem para um número que pode não ter falado com a Vivi: confere se tem WhatsApp e respeita o teto diário. */
-async function sendToNumber(toNumber: string, text: string): Promise<string> {
-  if (cfg.mode !== "live") return "Modo simulação: nada foi enviado.";
-  if (!sock) return "WhatsApp desconectado.";
-  if (store.outboundToday() >= cfg.maxOutboundPerDay) return `Limite de ${cfg.maxOutboundPerDay} envios em 24h atingido.`;
+async function sendToNew(toNumber: string, text: string): Promise<SendResult> {
+  const fail = (message: string): SendResult => ({ ok: false, message });
+  if (cfg.mode !== "live") return fail("Modo simulação: nada foi enviado.");
+  if (!sock) return fail("WhatsApp desconectado.");
+  if (store.outboundToday() >= cfg.maxOutboundPerDay) return fail(`Limite de ${cfg.maxOutboundPerDay} envios em 24h atingido.`);
   const [found] = (await sock.onWhatsApp(toNumber)) ?? [];
-  if (!found?.exists) return "Esse número não tem WhatsApp.";
+  if (!found?.exists) return fail("Esse número não tem WhatsApp.");
   await sendWithTyping(found.jid, text);
   store.logOutbound(toNumber);
-  return "Mensagem enviada.";
+  // A resposta pode chegar só com o id interno (LID), então guarda os dois.
+  const lid = await sock.signalRepository.lidMapping.getLIDForPN(found.jid).catch(() => null);
+  return { ok: true, message: "Mensagem enviada.", jid: found.jid, lid: lid ?? "" };
 }
+const sendToNumber = async (toNumber: string, text: string) => (await sendToNew(toNumber, text)).message;
+
+const tasks = new Tasks({ store, cfg, log, run: (r, content) => agent.runCustom(r, content), sendNew: sendToNew, send: (jid, text) => sendWithTyping(jid, text) });
 
 async function handle(raw: any): Promise<void> {
   const m = extractIncoming(raw, bot);
@@ -74,7 +81,8 @@ async function handle(raw: any): Promise<void> {
   const keepContext = m.isGroup && cfg.allowedGroups.has(m.chatId) && !m.fromMe && !!m.text.trim();
   if (keepContext) store.addMessage(m.chatId, "user", line);
 
-  let d = decide(cfg, m);
+  const task = m.isGroup ? null : store.openTaskFor(m.senderNumber, m.senderId ?? "", m.chatId);
+  let d = decide(cfg, m, !!task);
   // No grupo da liga, pedido claro de trade de um participante também vale sem marcar a Vivi.
   if (d.action === "ignore" && d.reason === "not_called") {
     const confirming = m.text.trim().length <= 40 && !!trader && store.hasPending(trader);
@@ -91,9 +99,20 @@ async function handle(raw: any): Promise<void> {
     return;
   }
 
+  if (d.kind === "contact") {
+    // Só guarda; quem responde é o ciclo dos pedidos, que espera a pessoa terminar de escrever.
+    await sock?.readMessages([raw.key]).catch(() => {});
+    return tasks.onContact(task!, m.text.trim() || `[enviou ${m.media} sem texto; você não consegue abrir]`);
+  }
+
   repliesThisHour = repliesThisHour.filter((t) => t > Date.now() - 3600_000);
   if (repliesThisHour.length >= MAX_REPLIES_PER_HOUR) return log("rate limited");
   repliesThisHour.push(Date.now());
+
+  if (d.kind === "instinct") {
+    await sock?.readMessages([raw.key]).catch(() => {});
+    return tasks.onInstinct(m.chatId, m.text);
+  }
 
   if (!keepContext) store.addMessage(m.chatId, "user", line);
   await sock?.readMessages([raw.key]).catch(() => {});
@@ -245,6 +264,7 @@ createServer(async (req, res) => {
   }
 }).listen(cfg.port, () => log(`http na porta ${cfg.port}`));
 
+if (cfg.mode === "live" && cfg.instinctNumbers.size) tasks.start();
 startRoutines({ store, cfg, agent, log, send: async (jid, text) => { await sendWithTyping(jid, text); store.addMessage(jid, "assistant", text); } });
 
 connect().catch((e) => {

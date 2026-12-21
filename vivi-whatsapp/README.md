@@ -76,10 +76,20 @@ Authorization: Bearer <SEND_API_TOKEN>
   agenda de balanços e dados econômicos segunda 8h. Só saem em `live` e com `TRADING_GROUP`.
 - Dashboard público, só leitura: a raiz do domínio do Railway (Settings → Networking → Generate Domain).
 
+## Pedidos do Instinct pelo WhatsApp
+- `INSTINCT_NUMBERS`: número do Instinct que escreve no privado da Vivi (só dígitos, com DDI). Vazio desliga o canal.
+- Ele manda `PEDIDO PARA VIVI` com número, nome, objetivo e detalhes. A Vivi escreve ao contato sem pedir aprovação,
+  conversa até resolver e devolve ao Instinct "Objetivo cumprido" ou "não cumprido", com o resumo.
+- Quem controla esse número manda mensagens em nome do Felipe. Libere só o Instinct.
+- O contato nunca dá ordens: ao ler a resposta dele, a Vivi só pode responder a ele, perguntar ao Instinct ou encerrar.
+- Limites: 15 mensagens por pedido, 10 respostas de conversa por hora ao Instinct (evita laço entre robôs) e o teto diário
+  de contatos novos. Sem resposta em 4 h, avisa; depois de mais 48 h, encerra.
+- Se o contato for o próprio Felipe, as respostas dele contam para o pedido, menos as que começam com "Vivi".
+
 ## Limites de segurança
 - Grupos fora de `ALLOWED_GROUPS` e privados fora de `ALLOWED_SENDERS` são ignorados.
 - No máximo 60 respostas por hora e 20 mensagens por dia para outros números (`MAX_OUTBOUND_PER_DAY`).
-- Só os números em `OWNER_NUMBERS` podem pedir envio para outros números.
+- Só os números em `OWNER_NUMBERS` e `INSTINCT_NUMBERS` podem pedir envio para outros números.
 - A simulação de trading é de brincadeira: nada de dinheiro real.
 - Os logs não mostram conteúdo das mensagens nem números.
 
