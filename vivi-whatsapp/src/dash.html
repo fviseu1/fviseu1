@@ -7,187 +7,363 @@
 <style>
 .viz-root {
   color-scheme: light;
-  --surface-0: #f6f6f4; --surface-1: #ffffff; --line: #e4e4e0; --grid: #ececea;
+  --surface-0: #f6f6f4; --surface-1: #ffffff; --surface-2: #f0f0ed; --line: #e4e4e0; --grid: #ececea;
   --text-primary: #191919; --text-secondary: #666666;
   --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
-  --good: #0a7d24; --bad: #c8302f;
+  --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
+  --good: #0a7d24; --bad: #c8302f; --warn-bg: #fff4e0; --warn: #8a5300;
 }
-@media (max-width: 520px) { .tile .total { font-size: 17px; } .tile { padding: 12px; font-size: 13px; } .tiles { gap: 8px; } }
 @media (prefers-color-scheme: dark) {
   .viz-root {
     color-scheme: dark;
-    --surface-0: #111111; --surface-1: #191919; --line: #2c2c2c; --grid: #262626;
+    --surface-0: #111111; --surface-1: #191919; --surface-2: #232323; --line: #2c2c2c; --grid: #262626;
     --text-primary: #efefef; --text-secondary: #9c9c9c;
     --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
-    --good: #2fbf55; --bad: #f06a6a;
+    --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
+    --good: #2fbf55; --bad: #f06a6a; --warn-bg: #2e2412; --warn: #f2b84b;
   }
 }
 * { box-sizing: border-box; }
 body { margin: 0; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-.viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh; padding: 20px 16px 48px; }
-main { max-width: 1040px; margin: 0 auto; }
-header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
-h2 { font-size: 15px; margin: 0 0 12px; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh; padding: 24px 16px 56px; }
+main { max-width: 1080px; margin: 0 auto; }
+h1 { font-size: 26px; margin: 0; letter-spacing: -0.02em; }
+h2 { font-size: 18px; margin: 0 0 12px; letter-spacing: -0.01em; }
+h3 { font-size: 13px; margin: 0 0 10px; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+p { margin: 0 0 8px; }
 .muted { color: var(--text-secondary); font-size: 13px; }
-.card { background: var(--surface-1); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
-.tile { background: var(--surface-1); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; position: relative; }
-.tile .who { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-.swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
-.tile .total { font-size: 24px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; }
-.tile .rank { position: absolute; right: 14px; top: 12px; font-size: 13px; color: var(--text-secondary); }
+.num { font-variant-numeric: tabular-nums; }
 .up { color: var(--good); } .down { color: var(--bad); }
-.legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 8px; font-size: 13px; color: var(--text-secondary); }
-.legend span { display: inline-flex; align-items: center; gap: 6px; }
-.chart-wrap { position: relative; }
-svg text { fill: var(--text-secondary); font-size: 12px; }
-.tip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.12); display: none; white-space: nowrap; }
+.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+.intro { color: var(--text-secondary); margin: 6px 0 16px; max-width: 720px; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 18px; position: sticky; top: 0; padding: 8px 0; background: var(--surface-0); z-index: 5; }
+.tab { border: 1px solid var(--line); background: var(--surface-1); color: var(--text-primary); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.tab[aria-selected="true"] { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
+.card { background: var(--surface-1); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+.grid2 > .card { margin-bottom: 0; }
+.callout { background: var(--surface-2); border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; }
+.callout b { display: block; margin-bottom: 2px; }
+.warn { background: var(--warn-bg); color: var(--warn); }
+.swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+.rank-row { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; padding: 12px 0; border-top: 1px solid var(--grid); align-items: baseline; cursor: pointer; }
+.rank-row:first-of-type { border-top: 0; }
+.rank-row:hover .who { text-decoration: underline; }
+.rank-row .pos { color: var(--text-secondary); font-size: 17px; }
+.rank-row .who { font-size: 16px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rank-row .tot { font-size: 16px; font-weight: 600; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpi { background: var(--surface-1); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.kpi .v { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; margin: 2px 0; }
+.kpi .l { color: var(--text-secondary); font-size: 13px; }
+.kpi .l.up { color: var(--good); } .kpi .l.down { color: var(--bad); }
+.alloc-bar { display: flex; height: 14px; overflow: hidden; gap: 2px; margin: 6px 0 14px; }
+.alloc-bar span { height: 100%; }
+.alloc-bar span:first-child { border-radius: 7px 0 0 7px; } .alloc-bar span:last-child { border-radius: 0 7px 7px 0; }
+.alloc-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px 24px; }
+.alloc-list div { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.alloc-list .grow { flex: 1; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
-th, td { text-align: right; padding: 7px 8px; border-bottom: 1px solid var(--grid); }
+th, td { text-align: right; padding: 9px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
 td:not(.t) { white-space: nowrap; }
 th:first-child, td:first-child, .t { text-align: left; }
 th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
-details summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
-details summary .muted { font-weight: 400; }
+tr.group td { background: var(--surface-2); font-weight: 600; font-size: 13px; padding: 6px 8px; }
+.asset { font-weight: 600; }
+.badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--text-secondary); margin-left: 6px; font-weight: 500; vertical-align: 1px; }
 .scroll { overflow-x: auto; }
-.empty { color: var(--text-secondary); padding: 24px 0; text-align: center; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 8px; font-size: 13px; color: var(--text-secondary); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+svg text { fill: var(--text-secondary); font-size: 12px; }
+svg .lbl { fill: var(--text-primary); }
+.tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.14); display: none; z-index: 20; white-space: nowrap; }
+.list-item { padding: 10px 0; border-top: 1px solid var(--grid); }
+.list-item:first-of-type { border-top: 0; }
+.empty { color: var(--text-secondary); padding: 18px 0; text-align: center; }
+ol.src { padding-left: 18px; margin: 0; color: var(--text-secondary); font-size: 14px; }
+ol.src li { margin-bottom: 6px; }
+details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; margin-top: 8px; }
+.mob { display: none; }
+.pcard { padding: 12px 0; border-top: 1px solid var(--grid); display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+.pcard .r { text-align: right; white-space: nowrap; }
+.pgroup { display: flex; justify-content: space-between; background: var(--surface-2); border-radius: 8px; padding: 6px 10px; font-weight: 600; font-size: 13px; margin-top: 10px; }
+@media (max-width: 560px) {
+  .desk { display: none; } .mob { display: block; }
+  .kpi .v { font-size: 20px; }
+  .grid2 { grid-template-columns: 1fr; }
+  .card { padding: 14px; }
+  th, td { padding: 8px 6px; }
+}
 </style>
 </head>
 <body>
 <div class="viz-root">
 <main>
-  <header>
+  <div class="head">
     <h1>VEFT Investing</h1>
-    <div class="muted" id="updated">Carregando…</div>
-  </header>
-  <section class="tiles" id="tiles"></section>
-  <section class="card">
-    <h2>Evolução das carteiras</h2>
-    <div class="legend" id="legend"></div>
-    <div class="chart-wrap" id="chart"></div>
-    <details><summary class="muted">Ver como tabela</summary><div class="scroll" id="chart-table"></div></details>
-  </section>
-  <section class="card">
-    <h2>Carteiras</h2>
-    <div id="books"></div>
-  </section>
-  <section class="card">
-    <h2>Últimas operações</h2>
-    <div class="scroll" id="trades"></div>
-  </section>
-  <p class="muted">Simulação entre amigos, com dinheiro imaginário. Ações, ETFs e opções listadas são marcados pelo Yahoo Finance (pode ter atraso). Estruturas de balcão ficam com a última marca registrada; CDI e T-bills rendem pela taxa.</p>
+    <div class="muted num" id="updated">Carregando…</div>
+  </div>
+  <p class="intro">Carteiras do paper trading do grupo, marcadas a mercado: ranking, P&amp;L, posições e trades. Cada um começou com R$ 1.000.000 imaginários, sem custos.</p>
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+  <div id="view"></div>
 </main>
+<div class="tip" id="tip"></div>
 </div>
 <script>
-const COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--text-secondary)"];
-const brl = (v) => v == null ? "–" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
-const num = (v, d = 2) => v == null ? "–" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
-const pct = (v) => v == null ? "–" : `${v >= 0 ? "▲ +" : "▼ "}${num(v)}%`;
-const cls = (v) => v == null ? "" : v >= 0 ? "up" : "down";
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const fmtDay = (d) => d.slice(8, 10) + "/" + d.slice(5, 7);
+const COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)", "var(--series-6)", "var(--series-7)", "var(--series-8)"];
+const CLASS_ORDER = ["Ações e ETFs EUA", "Ações BR", "Opções", "Futuros", "Renda fixa", "Cripto", "Câmbio", "Estruturas"];
+const CLASS_SLOT = { "Ações e ETFs EUA": 0, "Opções": 1, "Ações BR": 2, "Futuros": 3, "Cripto": 4, "Renda fixa": 5, "Estruturas": 6, "Câmbio": 7 };
+const BR = (v, d = 0) => v == null ? "–" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const brl = (v) => v == null ? "–" : (v < 0 ? "−R$ " : "R$ ") + BR(Math.abs(v));
+const sbrl = (v) => v == null ? "–" : (v >= 0 ? "+R$ " : "−R$ ") + BR(Math.abs(v));
+const kbrl = (v) => (v >= 0 ? "+" : "−") + "R$ " + BR(Math.abs(v) / 1000, 1) + " mil";
+const pct = (v, d = 2) => v == null ? "–" : (v >= 0 ? "+" : "−") + BR(Math.abs(v), d) + "%";
+const cls = (v) => v == null || Math.abs(v) < 1e-9 ? "" : v > 0 ? "up" : "down";
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtDay = (d) => d ? d.slice(8, 10) + "/" + d.slice(5, 7) : "";
+const first = (n) => n === "Felipe Rosset" ? "Fe" : n.split(" ")[0];
+
+let DATA = null, color = {}, tab = "geral";
+
+// dica ao passar o mouse ou tocar (qualquer elemento com data-tip)
+const tipEl = document.getElementById("tip");
+document.addEventListener("pointermove", (e) => {
+  const t = e.target.closest && e.target.closest("[data-tip]");
+  if (!t) { tipEl.style.display = "none"; return; }
+  tipEl.innerHTML = t.getAttribute("data-tip");
+  tipEl.style.display = "block";
+  const x = e.clientX + 14 + tipEl.offsetWidth > innerWidth ? e.clientX - tipEl.offsetWidth - 14 : e.clientX + 14;
+  tipEl.style.left = x + "px"; tipEl.style.top = (e.clientY + 14) + "px";
+});
 
 async function load() {
   const res = await fetch("api/dash");
-  const data = await res.json();
-  const color = {};
-  data.participants.forEach((p, i) => (color[p] = COLORS[Math.min(i, COLORS.length - 1)]));
-  document.getElementById("updated").textContent = "Atualizado " + new Date(data.updatedAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
-
-  document.getElementById("tiles").innerHTML = data.books.map((b, i) => `
-    <div class="tile">
-      <div class="rank">${i + 1}º</div>
-      <div class="who"><span class="swatch" style="background:${color[b.trader]}"></span>${esc(b.trader)}</div>
-      <div class="total">${brl(b.total)}</div>
-      <div class="${cls(b.returnPct)}">${pct(b.returnPct)} <span class="muted">desde o início</span></div>
-      <div class="muted">Caixa ${brl(b.cash)} · ${b.holdings.length} ativo${b.holdings.length === 1 ? "" : "s"}</div>
-    </div>`).join("");
-
-  document.getElementById("legend").innerHTML = data.participants.map((p) => `<span><span class="swatch" style="background:${color[p]}"></span>${esc(p)}</span>`).join("");
-  drawChart(data, color);
-
-  document.getElementById("books").innerHTML = data.books.map((b) => `
-    <details ${data.books.length <= 2 ? "open" : ""}>
-      <summary><span class="swatch" style="display:inline-block;background:${color[b.trader]}"></span> ${esc(b.trader)} <span class="muted">· ${brl(b.total)} · realizado ${brl(b.realized)}</span></summary>
-      ${b.holdings.length ? `<div class="scroll"><table>
-        <tr><th>Posição</th><th>Entrada</th><th>Preço</th><th>Dia</th><th>Valor (R$)</th><th>Resultado</th></tr>
-        ${b.holdings.map((h) => {
-          const one = h.legs && h.legs.length === 1 ? h.legs[0] : null;
-          const entry = h.entry ? esc(h.entry) : h.avgPrice != null ? `${h.currency} ${num(h.avgPrice)}` : "–";
-          const mark = h.kind === "accrual" ? "rende " + num(h.accrual.rateAA * 100, 2) + "% a.a." : h.kind === "manual" || h.stale ? `marca de ${fmtDay(h.lastMarkAt || "")}` : one ? `${h.currency} ${num(h.price)}` : "ao vivo";
-          return `<tr>
-          <td class="t">${esc(h.label)}${one && h.label.indexOf(one.symbol.replace(".SA", "")) < 0 ? `<div class="muted">${esc(one.symbol)}</div>` : ""}${h.note ? `<div class="muted">${esc(h.note)}</div>` : ""}</td>
-          <td class="t muted">${entry}</td>
-          <td>${mark}</td>
-          <td class="${cls(h.dayPct)}">${pct(h.dayPct)}</td>
-          <td>${brl(h.valueBrl)}</td>
-          <td class="${cls(h.pnlBrl)}">${brl(h.pnlBrl)} <span class="muted">${h.pnlPct == null ? "" : "(" + num(h.pnlPct, 1) + "%)"}</span></td>
-        </tr>`; }).join("")}
-        <tr><td class="t">Caixa</td><td></td><td></td><td></td><td>${brl(b.cash)}</td><td></td></tr>
-      </table></div>` : `<div class="empty">Tudo em caixa (${brl(b.cash)}).</div>`}
-      ${b.orders ? `<p class="muted"><b>Ordem condicional:</b> ${esc(b.orders)}</p>` : ""}
-      ${b.closed ? `<p class="muted"><b>Encerradas antes:</b> ${esc(b.closed)}</p>` : ""}
-    </details>`).join("");
-
-  document.getElementById("trades").innerHTML = data.trades.length ? `<table>
-    <tr><th>Quando</th><th class="t">Quem</th><th class="t">Operação</th><th>Qtd</th><th>Preço</th><th>Total (R$)</th></tr>
-    ${data.trades.map((t) => `<tr>
-      <td>${new Date(t.created_at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td>
-      <td class="t">${esc(t.trader)}</td>
-      <td class="t">${t.side === "buy" ? "Compra" : "Venda"} ${esc(t.symbol.replace(".SA", ""))}${t.session !== "pregão" ? ` <span class="muted">(${esc(t.session)})</span>` : ""}</td>
-      <td>${num(t.qty, t.qty % 1 ? 4 : 0)}</td>
-      <td>${t.currency} ${num(t.price)}</td>
-      <td>${brl(t.qty * t.price * t.fx)}</td>
-    </tr>`).join("")}</table>` : `<div class="empty">Nenhuma operação ainda.</div>`;
+  DATA = await res.json();
+  DATA.participants.forEach((p, i) => (color[p] = COLORS[i % COLORS.length]));
+  DATA.books.forEach((b, i) => (b.rank = i + 1));
+  const when = new Date(DATA.updatedAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  document.getElementById("updated").textContent = `Preços de ${when} (Brasília)` + (DATA.usdbrl ? ` · USDBRL ${BR(DATA.usdbrl, 4)}` : "");
+  renderTabs(); render();
 }
 
-function drawChart(data, color) {
-  const el = document.getElementById("chart");
-  const days = [...new Set(data.history.map((h) => h.day))].sort();
-  const series = data.participants.map((p) => ({ p, pts: days.map((d) => data.history.find((h) => h.day === d && h.trader === p)?.total ?? null) }));
-  document.getElementById("chart-table").innerHTML = `<table><tr><th>Dia</th>${data.participants.map((p) => `<th>${esc(p)}</th>`).join("")}</tr>
-    ${days.map((d, i) => `<tr><td>${fmtDay(d)}</td>${series.map((s) => `<td>${brl(s.pts[i])}</td>`).join("")}</tr>`).join("")}</table>`;
-  if (days.length < 2) { el.innerHTML = `<div class="empty">O gráfico aparece a partir do segundo dia de histórico (fechamento às 19h).</div>`; return; }
+function go(id) { tab = id; renderTabs(); render(); scrollTo({ top: 0 }); }
 
-  const W = Math.max(320, el.clientWidth), H = 280, m = { l: 74, r: 104, t: 12, b: 28 };
-  const vals = series.flatMap((s) => s.pts).filter((v) => v != null).concat([data.initialCash]);
-  let lo = Math.min(...vals), hi = Math.max(...vals);
-  const pad = Math.max((hi - lo) * 0.1, data.initialCash * 0.005); lo -= pad; hi += pad;
-  const x = (i) => m.l + (i / (days.length - 1)) * (W - m.l - m.r);
-  const y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
-  const ticks = 4, grid = [];
-  for (let k = 0; k <= ticks; k++) { const v = lo + (k / ticks) * (hi - lo); grid.push(`<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${(v / 1e6).toLocaleString("pt-BR", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} mi</text>`); }
-  const step = Math.ceil(days.length / Math.max(2, Math.floor((W - m.l - m.r) / 56)));
-  const xl = days.map((d, i) => (i % step === 0 || i === days.length - 1) ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${fmtDay(d)}</text>` : "").join("");
-  const base = `<line x1="${m.l}" x2="${W - m.r}" y1="${y(data.initialCash)}" y2="${y(data.initialCash)}" stroke="var(--text-secondary)" stroke-dasharray="3 4" opacity=".6"/>`;
-  const lines = series.map((s) => {
-    const d = s.pts.map((v, i) => v == null ? "" : `${i === 0 || s.pts[i - 1] == null ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
-    return `<path d="${d}" fill="none" stroke="${color[s.p]}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+function renderTabs() {
+  const tabs = [["geral", "Geral", null], ...DATA.participants.map((p) => [p, first(p), color[p]])];
+  document.getElementById("tabs").innerHTML = tabs.map(([id, label, c]) =>
+    `<button class="tab" role="tab" aria-selected="${tab === id}" data-tab="${esc(id)}">${c ? `<span class="swatch" style="background:${c}"></span>` : ""}${esc(label)}</button>`).join("");
+  document.querySelectorAll(".tab").forEach((b) => b.onclick = () => go(b.dataset.tab));
+}
+
+function render() {
+  const v = document.getElementById("view");
+  v.innerHTML = tab === "geral" ? geral() : pessoa(DATA.books.find((b) => b.trader === tab));
+  v.querySelectorAll("[data-go]").forEach((el) => el.onclick = () => go(el.dataset.go));
+}
+
+const legend = () => `<div class="legend">${DATA.participants.map((p) => `<span><span class="swatch" style="background:${color[p]}"></span>${esc(p)}</span>`).join("")}</div>`;
+
+// ---------------- Geral ----------------
+function geral() {
+  const B = DATA.books, ini = DATA.initialCash;
+  const lead = B[0], last = B[B.length - 1];
+  const placar = `${esc(lead.trader)} lidera com ${sbrl(lead.total - ini)} (${pct(lead.returnPct)}). ${esc(last.trader)} está em último com ${sbrl(last.total - ini)} (${pct(last.returnPct)}).`;
+  const orders = B.filter((b) => b.orders);
+  const stale = B.flatMap((b) => b.holdings.filter((h) => h.kind === "manual" || h.stale).map((h) => ({ b, h })));
+  return `
+  <div class="callout"><b>Placar</b>${placar}</div>
+  <section class="card">
+    <h2>Ranking por patrimônio</h2>
+    ${B.map((b) => `<div class="rank-row" data-go="${esc(b.trader)}">
+      <div class="pos num">${b.rank}º</div>
+      <div><div class="who"><span class="swatch" style="background:${color[b.trader]}"></span>${esc(b.trader)} <span class="${cls(b.returnPct)} num" style="font-weight:500">${pct(b.returnPct)}</span></div>
+        <div class="muted num">P&amp;L ${sbrl(b.total - ini)} · Dia <span class="${cls(b.dayPnl)}">${sbrl(b.dayPnl)}</span> · Caixa ${brl(b.cash)}</div></div>
+      <div class="tot num">${brl(b.total)}</div></div>`).join("")}
+    <p class="muted" style="margin-top:8px">P&amp;L contra os R$ 1.000.000 iniciais. O dia é contra a marca das 19h de ${fmtDay(DATA.prevDay) || "ontem"}. Toque num nome para ver a carteira.</p>
+  </section>
+  ${orders.length ? `<section class="card"><h2>Ordens pendentes</h2>${orders.map((b) => `<div class="list-item"><b>${esc(first(b.trader))}</b> · ${esc(b.orders)} <span class="muted">· aguardando gatilho</span></div>`).join("")}</section>` : ""}
+  <div class="grid2">
+    <section class="card"><h2>P&amp;L acumulado</h2>${pnlBars()}</section>
+    <section class="card"><h2>Caixa e posições</h2>${cashBars()}</section>
+  </div>
+  <div style="height:16px"></div>
+  <section class="card"><h2>Evolução do P&amp;L</h2>${lineChart()}</section>
+  <section class="card"><h2>P&amp;L por dia</h2>${dailyBars()}</section>
+  ${stale.length ? `<section class="card"><h2>Marcas defasadas</h2>
+    <div class="callout warn"><b>⚠ Sem cotação ao vivo</b>Estas posições ficam na última marca registrada até alguém pedir para a Vivi remarcar. O P&amp;L delas só muda quando forem remarcadas.</div>
+    ${stale.map(({ b, h }) => `<div class="list-item"><b>${esc(first(b.trader))}:</b> ${esc(h.label)} <span class="badge">${h.stale ? "cotação falhou" : "marca manual"}</span><div class="muted num">Marca de ${fmtDay(h.lastMarkAt)} · ${brl(h.valueBrl)}</div></div>`).join("")}
+  </section>` : ""}
+  ${tradesCard(DATA.trades, true)}
+  <section class="card"><h2>Fontes e método</h2><ol class="src">
+    <li>Yahoo Finance (pode ter ~15 min de atraso): ações, ETFs, opções americanas (último negócio), cripto, futuros e câmbio.</li>
+    <li>CDI (base 252 dias úteis) e T-bills (base 360) rendem pela taxa do booking.</li>
+    <li>Estruturas de balcão (ouro, digitais, USDILS, UST, par BTC/KRE) e o MES importado ficam na última marca registrada.</li>
+    <li>Ponto de partida: marcação de 18/12/2026 19h16 do sistema anterior; daqui pra frente, cada trade confirmado com a Vivi.</li>
+    <li>Histórico: fechamento das 19h de cada dia; o último ponto é agora.</li>
+  </ol></section>`;
+}
+
+function pnlBars() {
+  const B = DATA.books, ini = DATA.initialCash;
+  const W = 460, H = 230, m = { t: 26, b: 28, l: 8, r: 8 };
+  const vals = B.map((b) => b.total - ini);
+  const hi = Math.max(0, ...vals), lo = Math.min(0, ...vals), span = (hi - lo) || 1;
+  const y = (v) => m.t + (hi - v) / span * (H - m.t - m.b - 16);
+  const step = (W - m.l - m.r) / B.length, bw = Math.min(56, step * 0.5);
+  const bars = B.map((b, i) => {
+    const v = vals[i], x = m.l + step * i + (step - bw) / 2, y0 = y(0), y1 = y(v);
+    const top = Math.min(y0, y1), h = Math.max(2, Math.abs(y1 - y0)), r = Math.min(4, h / 2);
+    const path = v >= 0
+      ? `M${x},${y0} V${top + r} Q${x},${top} ${x + r},${top} H${x + bw - r} Q${x + bw},${top} ${x + bw},${top + r} V${y0} Z`
+      : `M${x},${y0} V${top + h - r} Q${x},${top + h} ${x + r},${top + h} H${x + bw - r} Q${x + bw},${top + h} ${x + bw},${top + h - r} V${y0} Z`;
+    return `<path d="${path}" fill="${color[b.trader]}" data-tip="<b>${esc(b.trader)}</b><br>${sbrl(v)} (${pct(b.returnPct)})"/>
+      <text class="lbl" x="${x + bw / 2}" y="${v >= 0 ? top - 6 : top + h + 14}" text-anchor="middle">${kbrl(v)}</text>
+      <text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${esc(first(b.trader))}</text>`;
   }).join("");
-  // rótulos no fim das linhas, afastados para não encostarem
-  const ends = series.map((s) => ({ p: s.p, v: s.pts.filter((v) => v != null).at(-1) })).filter((e) => e.v != null).map((e) => ({ ...e, y: y(e.v) })).sort((a, b) => a.y - b.y);
-  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 15) ends[i].y = ends[i - 1].y + 15;
-  const labels = ends.map((e) => `<text x="${W - m.r + 8}" y="${e.y + 4}" style="fill:var(--text-primary)">${esc(e.p.split(" ")[0] + " " + (e.p.split(" ")[1] || "").slice(0, 1) + ".")}</text>`).join("");
-  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Evolução do valor das carteiras">${grid.join("")}${base}${xl}${lines}${labels}
-    <line id="cross" y1="${m.t}" y2="${H - m.b}" stroke="var(--text-secondary)" opacity="0"/>
-    ${series.map((s, k) => `<circle id="dot${k}" r="4" fill="${color[s.p]}" stroke="var(--surface-1)" stroke-width="2" opacity="0"/>`).join("")}
-    <rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent" id="hit"/></svg><div class="tip" id="tip"></div>`;
-  const tip = document.getElementById("tip"), cross = document.getElementById("cross"), hit = document.getElementById("hit");
-  const move = (ev) => {
-    const r = hit.getBoundingClientRect();
-    const i = Math.max(0, Math.min(days.length - 1, Math.round(((ev.clientX - r.left) / r.width) * (days.length - 1))));
-    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("opacity", ".5");
-    series.forEach((s, k) => { const c = document.getElementById("dot" + k); if (s.pts[i] == null) c.setAttribute("opacity", 0); else { c.setAttribute("cx", x(i)); c.setAttribute("cy", y(s.pts[i])); c.setAttribute("opacity", 1); } });
-    const rows = series.map((s) => ({ p: s.p, v: s.pts[i] })).filter((r) => r.v != null).sort((a, b) => b.v - a.v);
-    tip.innerHTML = `<b>${fmtDay(days[i])}</b><br>` + rows.map((r) => `<span class="swatch" style="display:inline-block;background:${color[r.p]}"></span> ${esc(r.p)}: ${brl(r.v)}`).join("<br>");
-    tip.style.display = "block";
-    const left = x(i) + 12 + tip.offsetWidth > W ? x(i) - tip.offsetWidth - 12 : x(i) + 12;
-    tip.style.left = left + "px"; tip.style.top = m.t + "px";
-  };
-  hit.addEventListener("pointermove", move);
-  hit.addEventListener("pointerleave", () => { tip.style.display = "none"; cross.setAttribute("opacity", 0); series.forEach((_, k) => document.getElementById("dot" + k).setAttribute("opacity", 0)); });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="P&L acumulado por participante"><line x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--text-secondary)" opacity=".5"/>${bars}</svg>`;
 }
+
+function cashBars() {
+  const B = DATA.books;
+  const max = Math.max(...B.map((b) => Math.max(b.total, b.cash)));
+  return `<div class="legend"><span><span class="swatch" style="background:var(--series-1)"></span>Caixa</span><span><span class="swatch" style="background:var(--series-2)"></span>Posições</span></div>` +
+    B.map((b) => {
+      const pos = b.total - b.cash, cw = Math.max(0, b.cash) / max * 100, pw = Math.max(0, pos) / max * 100;
+      return `<div style="display:grid;grid-template-columns:54px 1fr auto;gap:10px;align-items:center;margin:14px 0">
+        <span class="muted">${esc(first(b.trader))}</span>
+        <div style="display:flex;gap:2px;height:12px">
+          <span style="width:${cw}%;background:var(--series-1);border-radius:4px 0 0 4px" data-tip="<b>${esc(b.trader)}</b><br>Caixa ${brl(b.cash)} (${BR(b.cash / b.total * 100, 1)}%)"></span>
+          <span style="width:${pw}%;background:var(--series-2);border-radius:0 4px 4px 0" data-tip="<b>${esc(b.trader)}</b><br>Posições ${brl(pos)} (${BR(pos / b.total * 100, 1)}%)"></span>
+        </div>
+        <span class="num" style="font-size:14px">${brl(b.total)}</span></div>`;
+    }).join("");
+}
+
+function seriesByDay() {
+  const days = [...new Set(DATA.history.map((h) => h.day))].sort();
+  const series = DATA.participants.map((p) => ({ p, pts: days.map((d) => { const h = DATA.history.find((x) => x.day === d && x.trader === p); return h ? h.total - DATA.initialCash : null; }) }));
+  return { days, series };
+}
+const dayLabel = (days, i) => i === days.length - 1 ? "hoje" : fmtDay(days[i]);
+
+function lineChart() {
+  const { days, series } = seriesByDay();
+  const table = `<details><summary>Ver como tabela</summary><div class="scroll"><table><tr><th>Dia</th>${series.map((s) => `<th>${esc(first(s.p))}</th>`).join("")}</tr>${days.map((d, i) => `<tr><td>${dayLabel(days, i)}</td>${series.map((s) => `<td>${sbrl(s.pts[i])}</td>`).join("")}</tr>`).join("")}</table></div></details>`;
+  if (days.length < 2) return `<div class="empty">O gráfico aparece a partir do segundo dia de histórico.</div>${table}`;
+  const W = 960, H = 300, m = { l: 70, r: 70, t: 14, b: 28 };
+  const vals = series.flatMap((s) => s.pts).filter((v) => v != null).concat([0]);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = Math.max((hi - lo) * .12, 5000); lo -= pad; hi += pad;
+  const x = (i) => m.l + i / (days.length - 1) * (W - m.l - m.r);
+  const y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
+  const grid = [0, 1, 2, 3, 4].map((k) => { const v = lo + k / 4 * (hi - lo); return `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${BR(v / 1000)} mil</text>`; }).join("");
+  const step = Math.ceil(days.length / 8);
+  const xl = days.map((d, i) => (i % step === 0 || i === days.length - 1) ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${dayLabel(days, i)}</text>` : "").join("");
+  const lines = series.map((s) => `<path d="${s.pts.map((v, i) => v == null ? "" : `${i === 0 || s.pts[i - 1] == null ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("")}" fill="none" stroke="${color[s.p]}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` +
+    s.pts.map((v, i) => v == null ? "" : `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${color[s.p]}" stroke="var(--surface-1)" stroke-width="2"/>`).join("")).join("");
+  const ends = series.map((s) => ({ p: s.p, v: s.pts.at(-1) })).filter((e) => e.v != null).map((e) => ({ ...e, y: y(e.v) })).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 15) ends[i].y = ends[i - 1].y + 15;
+  const labels = ends.map((e) => `<text class="lbl" x="${W - m.r + 8}" y="${e.y + 4}">${esc(first(e.p))}</text>`).join("");
+  const w = (W - m.l - m.r) / Math.max(1, days.length - 1);
+  const cols = days.map((d, i) => { const rows = series.map((s) => ({ p: s.p, v: s.pts[i] })).filter((r) => r.v != null).sort((a, b) => b.v - a.v);
+    const tip = `<b>${i === days.length - 1 ? "Agora" : fmtDay(d)}</b><br>` + rows.map((r) => `<span class='swatch' style='background:${color[r.p]}'></span> ${esc(first(r.p))}: ${sbrl(r.v)}`).join("<br>");
+    return `<rect x="${x(i) - w / 2}" y="${m.t}" width="${w}" height="${H - m.t - m.b}" fill="transparent" data-tip="${tip}"/>`; }).join("");
+  return `${legend()}<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Evolução do P&L">${grid}<line x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--text-secondary)" stroke-dasharray="3 4" opacity=".6"/>${xl}${lines}${labels}${cols}</svg>${table}`;
+}
+
+function dailyBars() {
+  const { days, series } = seriesByDay();
+  if (days.length < 2) return `<div class="empty">Aparece a partir do segundo dia de histórico.</div>`;
+  const D = days.slice(1), W = 960, H = 240, m = { l: 70, r: 12, t: 12, b: 28 };
+  const deltas = series.map((s) => ({ p: s.p, d: D.map((_, j) => s.pts[j + 1] == null || s.pts[j] == null ? null : s.pts[j + 1] - s.pts[j]) }));
+  const vals = deltas.flatMap((s) => s.d).filter((v) => v != null).concat([0]);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = Math.max((hi - lo) * .1, 2000); lo -= pad; hi += pad;
+  const y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
+  const gw = (W - m.l - m.r) / D.length, bw = Math.min(18, gw * 0.7 / deltas.length);
+  const grid = [0, 1, 2, 3].map((k) => { const v = lo + k / 3 * (hi - lo); return `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${BR(v / 1000)} mil</text>`; }).join("");
+  const bars = D.map((d, j) => deltas.map((s, k) => { const v = s.d[j]; if (v == null) return "";
+    const x = m.l + gw * j + (gw - bw * deltas.length - 2 * (deltas.length - 1)) / 2 + k * (bw + 2);
+    const top = Math.min(y(0), y(v)), h = Math.max(1.5, Math.abs(y(v) - y(0)));
+    return `<rect x="${x}" y="${top}" width="${bw}" height="${h}" rx="3" fill="${color[s.p]}" data-tip="<b>${esc(first(s.p))} · ${dayLabel(days, j + 1)}</b><br>${sbrl(v)}"/>`; }).join("") +
+    `<text x="${m.l + gw * j + gw / 2}" y="${H - 6}" text-anchor="middle">${dayLabel(days, j + 1)}</text>`).join("");
+  return `${legend()}<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="P&L por dia">${grid}<line x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--text-secondary)" opacity=".5"/>${bars}</svg>`;
+}
+
+// ---------------- Carteira de uma pessoa ----------------
+function pessoa(b) {
+  const ini = DATA.initialCash, prev = b.total - b.dayPnl, posTotal = b.total - b.cash;
+  const kpis = `<div class="kpis">
+    <div class="kpi"><div class="l">Patrimônio</div><div class="v num">${brl(b.total)}</div><div class="l">${b.rank}º de ${DATA.books.length}</div></div>
+    <div class="kpi"><div class="l">P&amp;L acumulado</div><div class="v num ${cls(b.total - ini)}">${sbrl(b.total - ini)}</div><div class="l ${cls(b.returnPct)}">${pct(b.returnPct)}</div></div>
+    <div class="kpi"><div class="l">P&amp;L do dia</div><div class="v num ${cls(b.dayPnl)}">${sbrl(b.dayPnl)}</div><div class="l ${cls(b.dayPnl)}">${pct(prev ? b.dayPnl / prev * 100 : 0)}</div></div>
+    <div class="kpi"><div class="l">Caixa</div><div class="v num">${brl(b.cash)}</div><div class="l">${BR(b.cash / b.total * 100, 1)}% do patrimônio</div></div>
+    <div class="kpi"><div class="l">Já realizado</div><div class="v num ${cls(b.realized)}">${sbrl(b.realized)}</div><div class="l">${b.holdings.length} posições · ${brl(posTotal)}</div></div>
+  </div>`;
+
+  const byCls = {};
+  for (const h of b.holdings) byCls[h.cls] = (byCls[h.cls] || 0) + (h.valueBrl ?? 0);
+  const classes = CLASS_ORDER.filter((c) => byCls[c] != null);
+  const ccolor = (c) => COLORS[CLASS_SLOT[c] ?? 6];
+  const parts = [["Caixa", b.cash, "var(--text-secondary)"], ...classes.map((c) => [c, byCls[c], ccolor(c)])];
+  const gross = parts.reduce((a, [, v]) => a + Math.max(0, v), 0) || 1;
+  const alloc = `<section class="card"><h2>Alocação</h2>
+    <div class="alloc-bar">${parts.filter(([, v]) => v > 0).map(([n, v, c]) => `<span style="width:${v / gross * 100}%;background:${c}" data-tip="<b>${esc(n)}</b><br>${brl(v)} · ${BR(v / b.total * 100, 1)}% do patrimônio"></span>`).join("")}</div>
+    <div class="alloc-list">${parts.map(([n, v, c]) => `<div><span class="swatch" style="background:${c}"></span><span class="grow">${esc(n)}</span><span class="num">${brl(v)}</span><span class="muted num" style="width:52px;text-align:right">${BR(v / b.total * 100, 1)}%</span></div>`).join("")}</div>
+    ${parts.some(([, v]) => v < 0) ? `<p class="muted" style="margin-top:10px">Valores negativos são posições vendidas (short) ou estruturas com marca negativa; não entram na barra.</p>` : ""}
+  </section>`;
+
+  const rows = classes.map((c) => {
+    const hs = b.holdings.filter((h) => h.cls === c);
+    const sub = hs.reduce((a, h) => a + (h.valueBrl ?? 0), 0);
+    return `<tr class="group"><td colspan="5"><span class="swatch" style="background:${ccolor(c)}"></span> ${esc(c)}</td><td>${brl(sub)}</td><td>${BR(sub / b.total * 100, 1)}%</td><td></td></tr>` +
+      hs.map((h) => {
+        const one = h.legs && h.legs.length === 1 ? h.legs[0] : null;
+        const qty = one ? BR(one.qty, one.qty % 1 ? 4 : 0) : "–";
+        const avg = h.avgPrice != null && one ? `${h.currency} ${BR(h.avgPrice, 2)}` : "–";
+        const now = h.kind === "accrual" ? `${BR(h.accrual.rateAA * 100, 2)}% a.a.` : h.kind === "manual" || h.stale ? `<span class="muted">marca ${fmtDay(h.lastMarkAt)}</span>` : one ? `${h.currency} ${BR(h.price, 2)}` : `<span class="muted">ao vivo</span>`;
+        const sub2 = [h.entry, h.note].filter(Boolean).map(esc).join(" · ");
+        const tag = h.kind === "manual" ? `<span class="badge">manual</span>` : h.stale ? `<span class="badge">sem cotação</span>` : "";
+        return `<tr><td class="t"><span class="asset">${esc(h.label)}</span>${tag}${sub2 ? `<div class="muted">${sub2}</div>` : ""}</td>
+          <td>${qty}</td><td>${avg}</td><td>${now}</td>
+          <td class="${cls(h.dayPct)}">${h.dayPct == null ? "–" : pct(h.dayPct)}</td>
+          <td>${brl(h.valueBrl)}</td><td>${BR((h.valueBrl ?? 0) / b.total * 100, 1)}%</td>
+          <td class="${cls(h.pnlBrl)}">${sbrl(h.pnlBrl)}<div class="muted">${h.pnlPct == null ? "" : pct(h.pnlPct, 1)}</div></td></tr>`;
+      }).join("");
+  }).join("");
+  const mob = classes.map((c) => {
+    const hs = b.holdings.filter((h) => h.cls === c);
+    const sub = hs.reduce((a, h) => a + (h.valueBrl ?? 0), 0);
+    return `<div class="pgroup"><span><span class="swatch" style="background:${ccolor(c)}"></span> ${esc(c)}</span><span class="num">${brl(sub)} · ${BR(sub / b.total * 100, 1)}%</span></div>` + hs.map((h) => {
+      const one = h.legs && h.legs.length === 1 ? h.legs[0] : null;
+      const line = h.kind === "accrual" ? `rende ${BR(h.accrual.rateAA * 100, 2)}% a.a.` : h.kind === "manual" || h.stale ? `marca de ${fmtDay(h.lastMarkAt)}` :
+        one ? `${BR(one.qty, one.qty % 1 ? 4 : 0)} × ${h.currency} ${BR(h.price, 2)}${h.avgPrice != null ? ` · PM ${BR(h.avgPrice, 2)}` : ""}` : "ao vivo";
+      return `<div class="pcard"><div><span class="asset">${esc(h.label)}</span>${h.kind === "manual" ? `<span class="badge">manual</span>` : ""}<div class="muted num">${line}${h.dayPct != null ? ` · <span class="${cls(h.dayPct)}">${pct(h.dayPct)} hoje</span>` : ""}</div>${h.note ? `<div class="muted">${esc(h.note)}</div>` : ""}</div>
+        <div class="r num">${brl(h.valueBrl)}<div class="${cls(h.pnlBrl)}" style="font-size:13px">${sbrl(h.pnlBrl)}${h.pnlPct == null ? "" : ` (${pct(h.pnlPct, 1)})`}</div></div></div>`;
+    }).join("");
+  }).join("") + `<div class="pgroup"><span>Caixa</span><span class="num">${brl(b.cash)} · ${BR(b.cash / b.total * 100, 1)}%</span></div>`;
+  const positions = `<section class="card"><h2>Posições</h2>${b.holdings.length ? `<div class="mob">${mob}</div><div class="scroll desk"><table>
+    <tr><th>Ativo</th><th>Qtd</th><th>Preço médio</th><th>Preço atual</th><th>Dia</th><th>Valor (R$)</th><th>% carteira</th><th>Resultado</th></tr>
+    ${rows}
+    <tr class="group"><td colspan="5">Caixa</td><td>${brl(b.cash)}</td><td>${BR(b.cash / b.total * 100, 1)}%</td><td></td></tr>
+    <tr><td class="t"><b>Total</b></td><td colspan="4"></td><td><b>${brl(b.total)}</b></td><td>100%</td><td class="${cls(b.total - ini)}"><b>${sbrl(b.total - ini)}</b></td></tr>
+  </table></div>` : `<div class="empty">Tudo em caixa (${brl(b.cash)}).</div>`}</section>`;
+
+  const extra = (b.orders || b.closed) ? `<section class="card">
+    ${b.orders ? `<h3>Ordem pendente</h3><p>${esc(b.orders)} <span class="muted">· nada entra na carteira sem confirmação</span></p>` : ""}
+    ${b.closed ? `<h3 style="margin-top:14px">Encerradas antes</h3><p class="muted">${esc(b.closed)}</p>` : ""}
+  </section>` : "";
+  return `${kpis}${alloc}${positions}${extra}${tradesCard(DATA.trades.filter((t) => t.trader === b.trader), false)}`;
+}
+
+function tradesCard(trades, withWho) {
+  return `<section class="card"><h2>${withWho ? "Últimas operações" : "Operações"}</h2>${trades.length ? `<div class="scroll"><table>
+    <tr><th>Quando</th>${withWho ? `<th class="t">Quem</th>` : ""}<th class="t">Operação</th><th>Qtd</th><th>Preço</th><th>Total (R$)</th></tr>
+    ${trades.map((t) => `<tr><td class="num">${new Date(t.created_at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td>
+      ${withWho ? `<td class="t">${esc(first(t.trader))}</td>` : ""}
+      <td class="t">${t.side === "buy" ? "Compra" : "Venda"} <b>${esc(t.symbol.replace(".SA", ""))}</b>${t.session !== "pregão" ? ` <span class="badge">${esc(t.session)}</span>` : ""}</td>
+      <td>${BR(t.qty, t.qty % 1 ? 4 : 0)}</td><td>${t.currency} ${BR(t.price, 2)}</td><td>${brl(t.qty * t.price * (t.mult || 1) * t.fx)}</td></tr>`).join("")}
+  </table></div>` : `<div class="empty">Nenhuma operação registrada pela Vivi ainda.</div>`}</section>`;
+}
+
 load().catch(() => (document.getElementById("updated").textContent = "Não consegui carregar os dados."));
 setInterval(() => load().catch(() => {}), 120000);
 </script>
