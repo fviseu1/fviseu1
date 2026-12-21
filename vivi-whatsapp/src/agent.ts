@@ -2,7 +2,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import type { Store } from "./db.ts";
-import { buildBooks, markBooks, proposeTrade, type Proposal } from "./league.ts";
+import { markBooks, proposeTrade, storeBooks, type LeagueStart, type Proposal } from "./league.ts";
 import { fxToBrl, getAssetQuote } from "./market.ts";
 import { systemPrompt } from "./prompt.ts";
 import { digits, type Config } from "./config.ts";
@@ -13,7 +13,7 @@ type MessageParam = Anthropic.Beta.BetaMessageParam;
 const quoteTool: Tool = {
   name: "get_quote",
   description:
-    "Cotação real de ação (B3 ou EUA), ETF, índice, cripto ou câmbio. Tickers da B3 como PETR4, VALE3, BOVA11; EUA como AAPL, NVDA, SPY; cripto BTC-USD; câmbio USDBRL=X ou 'dólar'. Mostra a sessão (pregão, after-market, fechado) e o valor em reais.",
+    "Cotação real de ação (B3 ou EUA), ETF, índice, cripto, câmbio, opção americana ou futuro. Tickers da B3 como PETR4, VALE3, BOVA11; EUA como AAPL, NVDA, SPY; cripto BTC-USD; câmbio USDBRL=X ou 'dólar'; futuros MES=F, ES=F, GC=F; opção americana no formato OCC: ativo + AAMMDD + C/P + strike×1000 em 8 dígitos, ex.: MU270716C01000000 = MU call 1000 vencendo 16/07/2027 (1 contrato = 100 ações). Mostra a sessão (pregão, after-market, fechado) e o valor em reais.",
   input_schema: { type: "object", properties: { symbol: { type: "string" } }, required: ["symbol"], additionalProperties: false },
   strict: true,
 };
@@ -53,6 +53,23 @@ const portfolioTool: Tool = {
   input_schema: { type: "object", properties: { trader: { type: ["string", "null"] } }, required: ["trader"], additionalProperties: false },
   strict: true,
 };
+const structureTool = (names: string[]): Tool => ({
+  name: "update_structure",
+  description:
+    "Para estruturas que não têm cotação automática (OTC, títulos, futuros importados) ou para encerrar uma posição importada: action 'mark' grava o valor atual em reais; 'close' encerra pelo valor em reais recebido (negativo se pagou). Só com pedido explícito do dono da carteira e valor confirmado por ele.",
+  input_schema: {
+    type: "object",
+    properties: {
+      trader: { type: "string", enum: names },
+      holding_id: { type: "string", description: "id da posição, como em get_portfolio" },
+      action: { type: "string", enum: ["mark", "close"] },
+      value_brl: { type: "number" },
+    },
+    required: ["trader", "holding_id", "action", "value_brl"],
+    additionalProperties: false,
+  },
+  strict: true,
+});
 const webSearchTool = { type: "web_search_20260318", name: "web_search", max_uses: 5 } as unknown as Tool;
 const sendTool: Tool = {
   name: "send_whatsapp_message",
@@ -80,7 +97,9 @@ export class Agent {
   private store: Store;
   private cfg: Config;
   private names: string[];
-  constructor(store: Store, cfg: Config) {
+  private start: LeagueStart | null;
+  constructor(store: Store, cfg: Config, start: LeagueStart | null) {
+    this.start = start;
     this.client = new Anthropic({ apiKey: cfg.anthropicApiKey });
     this.store = store;
     this.cfg = cfg;
@@ -108,6 +127,7 @@ export class Agent {
           { trader, side: input.side, symbol: String(input.symbol), qty: input.quantity ?? null, brlAmount: input.brl_amount ?? null },
           this.names,
           this.cfg.initialCash,
+          this.start,
         );
         this.store.setPending(trader, p);
         return JSON.stringify({ status: "aguardando confirmação", ...p });
@@ -119,17 +139,26 @@ export class Agent {
         const p = JSON.parse(row.data) as Proposal;
         const t = this.store.addLeagueTrade({
           trader, side: p.side, symbol: p.quote.symbol, name: p.quote.name, currency: p.quote.currency,
-          qty: p.qty, price: p.quote.price, fx: p.fx, session: p.quote.session, chat_id: ctx.chatId,
+          qty: p.qty, price: p.quote.price, fx: p.fx, mult: p.mult, session: p.quote.session, chat_id: ctx.chatId,
         });
-        const book = buildBooks(this.store.leagueTrades(), this.names, this.cfg.initialCash).get(trader);
+        const book = storeBooks(this.store, this.names, this.cfg.initialCash, this.start).get(trader);
         return JSON.stringify({ registrado: t, caixa_restante_brl: book?.cash });
+      }
+      case "update_structure": {
+        const trader = this.checkTrader(input, ctx);
+        const book = storeBooks(this.store, this.names, this.cfg.initialCash, this.start).get(trader);
+        const h = book?.holdings.find((x) => x.id === input.holding_id);
+        if (!h) return `Não achei a posição ${input.holding_id} de ${trader}. Veja os ids com get_portfolio.`;
+        if (h.kind === "legs" && input.action === "mark") return "Essa posição é marcada sozinha pela cotação; não precisa de marca manual.";
+        this.store.addAdjustment({ trader, holding_id: h.id, type: input.action, value_brl: Number(input.value_brl) });
+        return input.action === "mark" ? `Nova marca de ${h.label}: R$ ${Number(input.value_brl).toFixed(2)}.` : `${h.label} encerrada por R$ ${Number(input.value_brl).toFixed(2)} (resultado R$ ${(Number(input.value_brl) - h.costBrl).toFixed(2)}).`;
       }
       case "cancel_trade": {
         const trader = this.checkTrader(input, ctx);
         return this.store.cancelPending(trader) ? "Proposta cancelada." : "Não havia proposta pendente.";
       }
       case "get_portfolio": {
-        const books = await markBooks(buildBooks(this.store.leagueTrades(), this.names, this.cfg.initialCash), this.cfg.initialCash);
+        const books = await markBooks(storeBooks(this.store, this.names, this.cfg.initialCash, this.start), this.cfg.initialCash);
         const f = input.trader ? books.filter((b) => b.trader.toLowerCase().includes(String(input.trader).toLowerCase())) : books;
         return JSON.stringify({ ranking: books.map((b, i) => `${i + 1}. ${b.trader}`), carteiras: f, dashboard: this.cfg.publicUrl ? `${this.cfg.publicUrl}/` : null });
       }
@@ -154,7 +183,7 @@ export class Agent {
     while (messages.length && messages[0].role !== "user") messages.shift();
 
     const tools = [
-      quoteTool, proposeTool(this.names), confirmTool(this.names), cancelTool(this.names), portfolioTool, webSearchTool,
+      quoteTool, proposeTool(this.names), confirmTool(this.names), cancelTool(this.names), structureTool(this.names), portfolioTool, webSearchTool,
       ...(ctx.canSend ? [sendTool] : []),
     ];
     return this.loop(messages, tools, ctx);

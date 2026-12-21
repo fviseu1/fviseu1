@@ -1,0 +1,365 @@
+{
+ "date": "2026-12-18",
+ "totals": {
+  "Felipe Rosset": 1026099.34,
+  "Tom Barbosa": 1020223.28,
+  "Felipe Viseu": 968943.65,
+  "Ed Safdie": 967034.0
+ },
+ "books": [
+  {
+   "trader": "Felipe Rosset",
+   "cash": 473387.38,
+   "realized": 0,
+   "holdings": [
+    {
+     "id": "mes",
+     "label": "MES Mar27 (micro S&P 500) · long 1 ctr",
+     "kind": "manual",
+     "currency": "USD",
+     "costBrl": 0.0,
+     "lastValueBrl": 6358.91,
+     "lastMarkAt": "2026-12-18",
+     "entry": "entrada 7.149,00 pts; valor = P&L do futuro (nocional R$ 206.259)",
+     "note": "Futuro: marca manual até atualizar"
+    },
+    {
+     "id": "tbill",
+     "label": "T-bills EUA (margem) · 4,245% a.a.",
+     "kind": "accrual",
+     "currency": "BRL",
+     "costBrl": 20000,
+     "lastValueBrl": 20009.3,
+     "lastMarkAt": "2026-12-18",
+     "entry": "R$ 20.000 em 14/12",
+     "accrual": {
+      "baseValueBrl": 20009.3,
+      "baseDate": "2026-12-18",
+      "rateAA": 0.04245,
+      "basis": "act360"
+     }
+    },
+    {
+     "id": "cdi",
+     "label": "CDI 100% · 13,65% a.a.",
+     "kind": "accrual",
+     "currency": "BRL",
+     "costBrl": 180000,
+     "lastValueBrl": 180365.95,
+     "lastMarkAt": "2026-12-18",
+     "entry": "R$ 180.000",
+     "accrual": {
+      "baseValueBrl": 180365.95,
+      "baseDate": "2026-12-18",
+      "rateAA": 0.1365,
+      "basis": "du252"
+     }
+    },
+    {
+     "id": "mu-cs",
+     "label": "MU 16/07/27 call spread C1000/C1200 · long 5",
+     "kind": "legs",
+     "currency": "USD",
+     "legs": [
+      {
+       "symbol": "MU270716C01000000",
+       "qty": 5,
+       "mult": 100
+      },
+      {
+       "symbol": "MU270716C01200000",
+       "qty": -5,
+       "mult": 100
+      }
+     ],
+     "costBrl": 116998.92,
+     "lastValueBrl": 110216.41,
+     "lastMarkAt": "2026-12-18",
+     "entry": "entrada US$ 40,55 por spread"
+    },
+    {
+     "id": "avgo",
+     "label": "AVGO · 23 ações",
+     "kind": "legs",
+     "currency": "USD",
+     "legs": [
+      {
+       "symbol": "AVGO",
+       "qty": 23,
+       "mult": 1
+      }
+     ],
+     "costBrl": 48083.91,
+     "lastValueBrl": 50936.63,
+     "lastMarkAt": "2026-12-18",
+     "note": "stop −10% em US$ 326,19",
+     "avgPrice": 362.43
+    },
+    {
+     "id": "tqqq",
+     "label": "TQQQ · 190 ações",
+     "kind": "legs",
+     "currency": "USD",
+     "legs": [
+      {
+       "symbol": "TQQQ",
+       "qty": 190,
+       "mult": 1
+      }
+     ],
+     "costBrl": 50008.0,
+     "lastValueBrl": 58027.15,
+     "lastMarkAt": "2026-12-18",
+     "avgPrice": 45.4
+    },
+    {
+     "id": "soxl",
+     "label": "SOXL · 267 ações",
+     "kind": "legs",
+     "currency": "USD",
+     "legs": [
+      {
+       "symbol": "SOXL",
+       "qty": 267,
+       "mult": 1
+      }
+     ],
+     "costBrl": 49946.25,
+     "lastValueBrl": 68034.45,
+     "lastMarkAt": "2026-12-18",
+     "avgPrice": 32.33
+    },
+    {
+     "id": "sndk",
+     "label": "SNDK 16/04/27 C95 · long 6",
+     "kind": "legs",
+     "currency": "USD",
+     "legs": [
+      {
+       "symbol": "SNDK270416C00095000",
+       "qty": 6,
+       "mult": 100
+      }
+     ],
+     "costBrl": 61575.54,
+     "lastValueBrl": 58763.16,
+     "lastMarkAt": "2026-12-18",
+     "avgPrice": 17.8
+    }
+   ]
+  },
+  {
+   "trader": "Tom Barbosa",
+   "cash": 299.5,
+   "realized": 0,
+   "holdings": [
+    {
+     "id": "ewz-str",
+     "label": "EWZ 19/03/27 straddle 30 · long 289",
+     "kind": "legs",
+     "currency": "USD",
+     "legs": [
+      {
+       "symbol": "EWZ270319C00030000",
+       "qty": 289,
+       "mult": 100
+      },
+      {
+       "symbol": "EWZ270319P00030000",
+       "qty": 289,
+       "mult": 100
+      }
+     ],
+     "costBrl": 643198.05,
+     "lastValueBrl": 634999.82,
+     "lastMarkAt": "2026-12-18",
+     "entry": "entrada US$ 3,86 (C 1,81 + P 2,05)",
+     "note": "stop: zerar se mid ≤ US$ 1,76"
+    },
+    {
+     "id": "nvda",
+     "label": "NVDA · 481 ações",
+     "kind": "legs",
+     "currency": "USD",
+     "legs": [
+      {
+       "symbol": "NVDA",
+       "qty": 481,
+       "mult": 1
+      }
+     ],
+     "costBrl": 356502.45,
+     "lastValueBrl": 384923.96,
+     "lastMarkAt": "2026-12-18",
+     "note": "stop −7% em US$ 119,46",
+     "avgPrice": 128.45
+    }
+   ]
+  },
+  {
+   "trader": "Felipe Viseu",
+   "cash": 800924.58,
+   "realized": 46555.24,
+   "holdings": [
+    {
+     "id": "gold-rr",
+     "label": "Ouro 3m RR 25Δ vendido + hedge (venc. 02/03/27)",
+     "kind": "manual",
+     "currency": "USD",
+     "costBrl": 149478.6,
+     "lastValueBrl": 113627.78,
+     "lastMarkAt": "2026-12-18",
+     "entry": "short 2.000 oz call ~4.079 / long 2.000 oz put ~3.444 + long 1.000 oz GC a US$ 3.690,10; prêmio US$ 26.783"
+    },
+    {
+     "id": "gold-dig",
+     "label": "Ouro 3m digitais (short put 3.350 / long call 4.250)",
+     "kind": "manual",
+     "currency": "USD",
+     "costBrl": 26822.77,
+     "lastValueBrl": -3348.34,
+     "lastMarkAt": "2026-12-18",
+     "entry": "payouts US$ 160 mil / US$ 320 mil; prêmio líq. US$ 4.806"
+    },
+    {
+     "id": "btc-kre",
+     "label": "Par long BTC / short KRE",
+     "kind": "manual",
+     "currency": "USD",
+     "costBrl": -11805.53,
+     "lastValueBrl": -8378.75,
+     "lastMarkAt": "2026-12-18",
+     "entry": "long 0,11445 BTC (US$ 45.982,53) / short 110 KRE (US$ 66,67)"
+    },
+    {
+     "id": "nvdl",
+     "label": "NVDL · 500 ações",
+     "kind": "legs",
+     "currency": "USD",
+     "legs": [
+      {
+       "symbol": "NVDL",
+       "qty": 500,
+       "mult": 1
+      }
+     ],
+     "costBrl": 27258.83,
+     "lastValueBrl": 33005.88,
+     "lastMarkAt": "2026-12-18",
+     "avgPrice": 9.43
+    },
+    {
+     "id": "usdils",
+     "label": "USDILS call spread 3,45/3,575 (venc. ~30/03/27)",
+     "kind": "manual",
+     "currency": "USD",
+     "costBrl": 57700.0,
+     "lastValueBrl": 34454.4,
+     "lastMarkAt": "2026-12-18",
+     "entry": "long US$ 2 mi nocional; prêmio US$ 9.956 (R$ 57.700)"
+    },
+    {
+     "id": "ust2",
+     "label": "UST 2a 4,625% 30/11/2028 · long US$ 50 mil face",
+     "kind": "manual",
+     "currency": "USD",
+     "costBrl": 283591.57,
+     "lastValueBrl": 282848.66,
+     "lastMarkAt": "2026-12-18",
+     "entry": "entrada 99,8984",
+     "note": "Steepener 2s10s"
+    },
+    {
+     "id": "ust10",
+     "label": "UST 10a 5,00% 15/11/2036 · short US$ 50 mil face",
+     "kind": "manual",
+     "currency": "USD",
+     "costBrl": -287339.92,
+     "lastValueBrl": -284190.56,
+     "lastMarkAt": "2026-12-18",
+     "entry": "entrada 101,2188",
+     "note": "Steepener 2s10s"
+    }
+   ],
+   "closed": "MU 18/12/26 C750/C850 (+R$ 14.458,84), DI1F29 (+R$ 1.312,00), USDBRL 5,80/6,20 fev/27 (+R$ 45.582,00), MU 18/12/26 C950 vencida (−R$ 14.797,60)",
+   "orders": "Compra de call Ibovespa strike 200.000 (venc. 26/02/2027) se o Ibov bater 152.000 pts: cotar e pedir confirmação."
+  },
+  {
+   "trader": "Ed Safdie",
+   "cash": 762015.86,
+   "realized": -34555.85,
+   "holdings": [
+    {
+     "id": "mu-p640",
+     "label": "MU 15/01/27 P640 · long 1",
+     "kind": "legs",
+     "currency": "USD",
+     "legs": [
+      {
+       "symbol": "MU270115P00640000",
+       "qty": 1,
+       "mult": 100
+      }
+     ],
+     "costBrl": 20000.33,
+     "lastValueBrl": 3122.68,
+     "lastMarkAt": "2026-12-18",
+     "avgPrice": 35.1
+    },
+    {
+     "id": "nice",
+     "label": "NICE · 117 ações",
+     "kind": "legs",
+     "currency": "USD",
+     "legs": [
+      {
+       "symbol": "NICE",
+       "qty": 117,
+       "mult": 1
+      }
+     ],
+     "costBrl": 57382.39,
+     "lastValueBrl": 59931.27,
+     "lastMarkAt": "2026-12-18",
+     "avgPrice": 85.365
+    },
+    {
+     "id": "bwet",
+     "label": "BWET · 31 ações",
+     "kind": "legs",
+     "currency": "USD",
+     "legs": [
+      {
+       "symbol": "BWET",
+       "qty": 31,
+       "mult": 1
+      }
+     ],
+     "costBrl": 98866.55,
+     "lastValueBrl": 114618.37,
+     "lastMarkAt": "2026-12-18",
+     "note": "stops: 16 ações em US$ 524,85 (−5%) e 15 em US$ 497,22 (−10%)",
+     "avgPrice": 552.47
+    },
+    {
+     "id": "mu",
+     "label": "MU · 6 ações (hedge do P640)",
+     "kind": "legs",
+     "currency": "USD",
+     "legs": [
+      {
+       "symbol": "MU",
+       "qty": 6,
+       "mult": 1
+      }
+     ],
+     "costBrl": 27179.01,
+     "lastValueBrl": 27345.82,
+     "lastMarkAt": "2026-12-18",
+     "avgPrice": 785.23
+    }
+   ],
+   "closed": "MU 18/12/26 C840 vencida (−R$ 48.106,94), MU 18/12/26 P840 vencida (+R$ 7.807,21), venda parcial de 10 MU (+R$ 3.431,38)"
+  }
+ ]
+}

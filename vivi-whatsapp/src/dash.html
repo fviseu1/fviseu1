@@ -45,6 +45,7 @@ svg text { fill: var(--text-secondary); font-size: 12px; }
 .tip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.12); display: none; white-space: nowrap; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
 th, td { text-align: right; padding: 7px 8px; border-bottom: 1px solid var(--grid); }
+td:not(.t) { white-space: nowrap; }
 th:first-child, td:first-child, .t { text-align: left; }
 th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
 details summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
@@ -75,7 +76,7 @@ details summary .muted { font-weight: 400; }
     <h2>Últimas operações</h2>
     <div class="scroll" id="trades"></div>
   </section>
-  <p class="muted">Simulação entre amigos, com dinheiro imaginário. Cotações do Yahoo Finance, que podem ter atraso.</p>
+  <p class="muted">Simulação entre amigos, com dinheiro imaginário. Ações, ETFs e opções listadas são marcados pelo Yahoo Finance (pode ter atraso). Estruturas de balcão ficam com a última marca registrada; CDI e T-bills rendem pela taxa.</p>
 </main>
 </div>
 <script>
@@ -110,18 +111,23 @@ async function load() {
     <details ${data.books.length <= 2 ? "open" : ""}>
       <summary><span class="swatch" style="display:inline-block;background:${color[b.trader]}"></span> ${esc(b.trader)} <span class="muted">· ${brl(b.total)} · realizado ${brl(b.realized)}</span></summary>
       ${b.holdings.length ? `<div class="scroll"><table>
-        <tr><th>Ativo</th><th>Qtd</th><th>Preço médio</th><th>Preço</th><th>Dia</th><th>Valor (R$)</th><th>Resultado</th></tr>
-        ${b.holdings.map((h) => `<tr>
-          <td>${esc(h.symbol.replace(".SA", ""))}<div class="muted">${esc(h.name)}</div></td>
-          <td>${num(h.qty, h.qty % 1 ? 4 : 0)}</td>
-          <td>${h.currency} ${num(h.avgPrice)}</td>
-          <td>${h.price == null ? "–" : h.currency + " " + num(h.price)}</td>
+        <tr><th>Posição</th><th>Entrada</th><th>Preço</th><th>Dia</th><th>Valor (R$)</th><th>Resultado</th></tr>
+        ${b.holdings.map((h) => {
+          const one = h.legs && h.legs.length === 1 ? h.legs[0] : null;
+          const entry = h.entry ? esc(h.entry) : h.avgPrice != null ? `${h.currency} ${num(h.avgPrice)}` : "–";
+          const mark = h.kind === "accrual" ? "rende " + num(h.accrual.rateAA * 100, 2) + "% a.a." : h.kind === "manual" || h.stale ? `marca de ${fmtDay(h.lastMarkAt || "")}` : one ? `${h.currency} ${num(h.price)}` : "ao vivo";
+          return `<tr>
+          <td class="t">${esc(h.label)}${one && h.label.indexOf(one.symbol.replace(".SA", "")) < 0 ? `<div class="muted">${esc(one.symbol)}</div>` : ""}${h.note ? `<div class="muted">${esc(h.note)}</div>` : ""}</td>
+          <td class="t muted">${entry}</td>
+          <td>${mark}</td>
           <td class="${cls(h.dayPct)}">${pct(h.dayPct)}</td>
           <td>${brl(h.valueBrl)}</td>
           <td class="${cls(h.pnlBrl)}">${brl(h.pnlBrl)} <span class="muted">${h.pnlPct == null ? "" : "(" + num(h.pnlPct, 1) + "%)"}</span></td>
-        </tr>`).join("")}
-        <tr><td>Caixa</td><td></td><td></td><td></td><td></td><td>${brl(b.cash)}</td><td></td></tr>
+        </tr>`; }).join("")}
+        <tr><td class="t">Caixa</td><td></td><td></td><td></td><td>${brl(b.cash)}</td><td></td></tr>
       </table></div>` : `<div class="empty">Tudo em caixa (${brl(b.cash)}).</div>`}
+      ${b.orders ? `<p class="muted"><b>Ordem condicional:</b> ${esc(b.orders)}</p>` : ""}
+      ${b.closed ? `<p class="muted"><b>Encerradas antes:</b> ${esc(b.closed)}</p>` : ""}
     </details>`).join("");
 
   document.getElementById("trades").innerHTML = data.trades.length ? `<table>

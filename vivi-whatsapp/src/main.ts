@@ -10,13 +10,16 @@ import { digits, loadConfig } from "./config.ts";
 import { Store } from "./db.ts";
 import { cleanMentions, extractIncoming, type BotIds } from "./extract.ts";
 import { decide, isOwner } from "./gate.ts";
-import { resolveTrader } from "./league.ts";
+import { loadStart, resolveTrader } from "./league.ts";
 import { startRoutines } from "./routines.ts";
 import { dashData, dashHtml } from "./dash.ts";
 
 const cfg = loadConfig();
 const store = new Store(cfg.dataDir);
-const agent = new Agent(store, cfg);
+const start = loadStart();
+// histórico: a última marcação importada vira o primeiro ponto do gráfico
+if (start) for (const [trader, total] of Object.entries(start.totals)) if (!store.snapshots().some((s) => s.day === start.date && s.trader === trader)) store.saveSnapshot(start.date, trader, total);
+const agent = new Agent(store, cfg, start);
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
 let sock: WASocket | null = null;

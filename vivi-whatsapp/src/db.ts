@@ -27,6 +27,7 @@ export interface LeagueTrade {
   qty: number;
   price: number; // na moeda do ativo
   fx: number; // reais por unidade da moeda no momento do trade
+  mult: number; // multiplicador do contrato (opção 100, MES 5); 1 para ações
   session: string; // pregão, after-market, fechado...
   chat_id: string;
   created_at: number;
@@ -37,6 +38,15 @@ export interface Pending {
   trader: string;
   data: string; // JSON da proposta
   expires_at: number;
+}
+
+export interface Adjustment {
+  id: number;
+  trader: string;
+  holding_id: string;
+  type: "mark" | "close"; // nova marca de uma estrutura, ou encerramento por um valor
+  value_brl: number;
+  created_at: number;
 }
 
 export interface Snapshot {
@@ -56,9 +66,10 @@ export class Store {
       CREATE INDEX IF NOT EXISTS messages_chat ON messages (chat_id, id);
       CREATE TABLE IF NOT EXISTS trades (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, trader TEXT NOT NULL, side TEXT NOT NULL CHECK (side IN ('buy','sell')), pair TEXT NOT NULL, amount REAL NOT NULL, price REAL NOT NULL, created_at INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS trades_chat ON trades (chat_id, id);
-      CREATE TABLE IF NOT EXISTS league_trades (id INTEGER PRIMARY KEY AUTOINCREMENT, trader TEXT NOT NULL, side TEXT NOT NULL CHECK (side IN ('buy','sell')), symbol TEXT NOT NULL, name TEXT NOT NULL, currency TEXT NOT NULL, qty REAL NOT NULL, price REAL NOT NULL, fx REAL NOT NULL, session TEXT NOT NULL, chat_id TEXT NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS league_trades (id INTEGER PRIMARY KEY AUTOINCREMENT, trader TEXT NOT NULL, side TEXT NOT NULL CHECK (side IN ('buy','sell')), symbol TEXT NOT NULL, name TEXT NOT NULL, currency TEXT NOT NULL, qty REAL NOT NULL, price REAL NOT NULL, fx REAL NOT NULL, mult REAL NOT NULL DEFAULT 1, session TEXT NOT NULL, chat_id TEXT NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS pending (id INTEGER PRIMARY KEY AUTOINCREMENT, trader TEXT NOT NULL, data TEXT NOT NULL, expires_at INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS snapshots (day TEXT NOT NULL, trader TEXT NOT NULL, total REAL NOT NULL, PRIMARY KEY (day, trader));
+      CREATE TABLE IF NOT EXISTS adjustments (id INTEGER PRIMARY KEY AUTOINCREMENT, trader TEXT NOT NULL, holding_id TEXT NOT NULL, type TEXT NOT NULL CHECK (type IN ('mark','close')), value_brl REAL NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS jobs_done (job TEXT PRIMARY KEY, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS outbound (id INTEGER PRIMARY KEY AUTOINCREMENT, to_number TEXT NOT NULL, created_at INTEGER NOT NULL);
     `);
@@ -94,13 +105,21 @@ export class Store {
 
   addLeagueTrade(t: Omit<LeagueTrade, "id" | "created_at">, at = Date.now()): LeagueTrade {
     const r = this.db
-      .prepare("INSERT INTO league_trades (trader, side, symbol, name, currency, qty, price, fx, session, chat_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(t.trader, t.side, t.symbol, t.name, t.currency, t.qty, t.price, t.fx, t.session, t.chat_id, at);
+      .prepare("INSERT INTO league_trades (trader, side, symbol, name, currency, qty, price, fx, mult, session, chat_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(t.trader, t.side, t.symbol, t.name, t.currency, t.qty, t.price, t.fx, t.mult, t.session, t.chat_id, at);
     return { ...t, id: Number(r.lastInsertRowid), created_at: at };
   }
 
   leagueTrades(): LeagueTrade[] {
     return this.db.prepare("SELECT * FROM league_trades ORDER BY created_at, id").all() as unknown as LeagueTrade[];
+  }
+
+  addAdjustment(a: Omit<Adjustment, "id" | "created_at">): void {
+    this.db.prepare("INSERT INTO adjustments (trader, holding_id, type, value_brl, created_at) VALUES (?, ?, ?, ?, ?)").run(a.trader, a.holding_id, a.type, a.value_brl, Date.now());
+  }
+
+  adjustments(): Adjustment[] {
+    return this.db.prepare("SELECT * FROM adjustments ORDER BY id").all() as unknown as Adjustment[];
   }
 
   /** Guarda a proposta de trade; uma nova do mesmo participante substitui a anterior. */

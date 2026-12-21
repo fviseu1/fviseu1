@@ -7,7 +7,7 @@
 import type { Agent } from "./agent.ts";
 import type { Config } from "./config.ts";
 import type { Store } from "./db.ts";
-import { buildBooks, markBooks, type MarkedBook } from "./league.ts";
+import { loadStart, markBooks, storeBooks, type MarkedBook } from "./league.ts";
 
 export interface SpTime {
   date: string; // AAAA-MM-DD
@@ -53,7 +53,7 @@ export function rankingText(books: MarkedBook[], date: string, url: string): str
 
 export async function snapshot(store: Store, cfg: Config, date: string): Promise<MarkedBook[]> {
   const names = cfg.participants.map((p) => p.name);
-  const books = await markBooks(buildBooks(store.leagueTrades(), names, cfg.initialCash), cfg.initialCash);
+  const books = await markBooks(storeBooks(store, names, cfg.initialCash, loadStart()), cfg.initialCash);
   for (const b of books) store.saveSnapshot(date, b.trader, b.total);
   return books;
 }

@@ -112,3 +112,20 @@ export async function fxToBrl(currency: string, fetchFn: typeof fetch = fetch): 
   const q = await getAssetQuote(`${currency}BRL=X`, fetchFn, 60_000);
   return q.price;
 }
+
+/** Opção listada nos EUA no formato OCC do Yahoo, ex.: MU270716C01000000. */
+export const isOccOption = (symbol: string) => /^[A-Z]{1,6}\d{6}[CP]\d{8}$/.test(symbol);
+
+const FUTURE_MULT: Record<string, number> = { "ES=F": 50, "MES=F": 5, "NQ=F": 20, "MNQ=F": 2, "GC=F": 100, "MGC=F": 10, "CL=F": 1000, "SI=F": 5000, "ZN=F": 1000 };
+
+/** Quanto vale 1 ponto do preço: opção EUA = 100 ações, futuros pelo tamanho do contrato. */
+export function multiplierFor(symbol: string): number {
+  if (isOccOption(symbol)) return 100;
+  return FUTURE_MULT[symbol] ?? 1;
+}
+
+/** Monta o símbolo OCC: occSymbol("MU", "2027-07-16", "C", 1000) = "MU270716C01000000". */
+export function occSymbol(underlying: string, expiry: string, right: "C" | "P", strike: number): string {
+  const [y, m, d] = expiry.split("-");
+  return `${underlying.toUpperCase()}${y.slice(2)}${m}${d}${right}${String(Math.round(strike * 1000)).padStart(8, "0")}`;
+}
