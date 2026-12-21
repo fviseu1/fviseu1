@@ -74,6 +74,8 @@ export interface LeagueStart {
   date: string; // AAAA-MM-DD da última marcação importada
   totals: Record<string, number>;
   books: Book[];
+  /** Fechamentos das 19h antes do ponto de partida (dia -> participante -> patrimônio), do painel antigo. */
+  history?: Record<string, Record<string, number>>;
 }
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));

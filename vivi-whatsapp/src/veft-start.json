@@ -361,5 +361,71 @@
    ],
    "closed": "MU 18/12/26 C840 vencida (−R$ 48.106,94), MU 18/12/26 P840 vencida (+R$ 7.807,21), venda parcial de 10 MU (+R$ 3.431,38)"
   }
- ]
+ ],
+ "history": {
+  "2026-11-30": {
+   "Felipe Viseu": 1003610,
+   "Ed Safdie": 1000000
+  },
+  "2026-12-01": {
+   "Felipe Viseu": 1019285.85,
+   "Ed Safdie": 1000000
+  },
+  "2026-12-02": {
+   "Felipe Viseu": 993648.43,
+   "Ed Safdie": 1000000
+  },
+  "2026-12-03": {
+   "Felipe Viseu": 1107358.35,
+   "Ed Safdie": 1000000
+  },
+  "2026-12-04": {
+   "Felipe Viseu": 1202328.36,
+   "Ed Safdie": 1000000
+  },
+  "2026-12-07": {
+   "Felipe Viseu": 1192009.57,
+   "Ed Safdie": 1000000
+  },
+  "2026-12-08": {
+   "Felipe Viseu": 1170733.43,
+   "Ed Safdie": 1000000
+  },
+  "2026-12-09": {
+   "Felipe Viseu": 1335762.8,
+   "Ed Safdie": 998567.71
+  },
+  "2026-12-10": {
+   "Felipe Viseu": 1127766.74,
+   "Ed Safdie": 1001106.77
+  },
+  "2026-12-11": {
+   "Felipe Viseu": 1198582.95,
+   "Ed Safdie": 994617.97
+  },
+  "2026-12-14": {
+   "Felipe Rosset": 971268.17,
+   "Tom Barbosa": 991034.54,
+   "Felipe Viseu": 1125909.02,
+   "Ed Safdie": 995677.19
+  },
+  "2026-12-15": {
+   "Felipe Rosset": 963834.8,
+   "Tom Barbosa": 978945.59,
+   "Felipe Viseu": 1155009.01,
+   "Ed Safdie": 993459.02
+  },
+  "2026-12-16": {
+   "Felipe Rosset": 1007514.59,
+   "Tom Barbosa": 989544.73,
+   "Felipe Viseu": 1073842.67,
+   "Ed Safdie": 1004376.09
+  },
+  "2026-12-17": {
+   "Felipe Rosset": 1030737.75,
+   "Tom Barbosa": 1001698.12,
+   "Felipe Viseu": 1060712.58,
+   "Ed Safdie": 1004785.26
+  }
+ }
 }

@@ -18,7 +18,11 @@ const cfg = loadConfig();
 const store = new Store(cfg.dataDir);
 const start = loadStart();
 // histórico: a última marcação importada vira o primeiro ponto do gráfico
-if (start) for (const [trader, total] of Object.entries(start.totals)) if (!store.snapshots().some((s) => s.day === start.date && s.trader === trader)) store.saveSnapshot(start.date, trader, total);
+if (start) {
+  const have = new Set(store.snapshots().map((s) => `${s.day}|${s.trader}`));
+  const seed = { ...(start.history ?? {}), [start.date]: start.totals };
+  for (const [day, totals] of Object.entries(seed)) for (const [trader, total] of Object.entries(totals)) if (!have.has(`${day}|${trader}`)) store.saveSnapshot(day, trader, total);
+}
 const agent = new Agent(store, cfg, start);
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
