@@ -13,16 +13,6 @@
   --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
   --good: #0a7d24; --bad: #c8302f; --warn-bg: #fff4e0; --warn: #8a5300;
 }
-@media (prefers-color-scheme: dark) {
-  .viz-root {
-    color-scheme: dark;
-    --surface-0: #111111; --surface-1: #191919; --surface-2: #232323; --line: #2c2c2c; --grid: #262626;
-    --text-primary: #efefef; --text-secondary: #9c9c9c;
-    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
-    --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
-    --good: #2fbf55; --bad: #f06a6a; --warn-bg: #2e2412; --warn: #f2b84b;
-  }
-}
 * { box-sizing: border-box; }
 body { margin: 0; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 .viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh; padding: 24px 16px 56px; }
@@ -70,6 +60,13 @@ th:first-child, td:first-child, .t { text-align: left; }
 th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
 tr.group td { background: var(--surface-2); font-weight: 600; font-size: 13px; padding: 6px 8px; }
 .asset { font-weight: 600; }
+.contrib .crow { display: grid; grid-template-columns: minmax(90px, 200px) 1fr 110px; gap: 10px; align-items: center; padding: 5px 0; font-size: 13px; }
+.contrib .clabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contrib .cbar { position: relative; height: 14px; border-left: 0; background: linear-gradient(var(--grid), var(--grid)) 50% 0 / 1px 100% no-repeat; }
+.contrib .cbar span { position: absolute; top: 1px; bottom: 1px; border-radius: 4px; }
+.contrib .cval { text-align: right; }
+@media (max-width: 560px) { .contrib .crow { grid-template-columns: 90px 1fr 84px; } }
+@media (max-width: 560px) { .spark { display: none; } }
 .live { font-size: 12px; margin-top: 2px; }
 .live .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--up, #008a17); margin-right: 6px; vertical-align: 1px; animation: pulse 2s infinite; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
@@ -205,7 +202,7 @@ function geral() {
       <div class="pos num">${b.rank}º</div>
       <div><div class="who"><span class="swatch" style="background:${color[b.trader]}"></span>${esc(b.trader)} <span class="${cls(b.returnPct)} num" style="font-weight:500">${pct(b.returnPct)}</span></div>
         <div class="muted num">P&amp;L ${sbrl(b.total - ini)} · Dia <span class="${cls(b.dayPnl)}">${sbrl(b.dayPnl)}</span> · Caixa ${brl(b.cash)}</div></div>
-      <div class="tot num">${brl(b.total)}</div></div>`).join("")}
+      <div class="tot num">${spark(b.trader)}${brl(b.total)}</div></div>`).join("")}
     <p class="muted" style="margin-top:8px">P&amp;L contra os R$ 1.000.000 iniciais. O dia é contra a marca das 19h de ${fmtDay(DATA.prevDay) || "ontem"}. Toque num nome para ver a carteira.</p>
   </section>
   ${movers()}
@@ -382,7 +379,7 @@ function pessoa(b) {
     ${b.orders ? `<h3>Ordem pendente</h3><p>${esc(b.orders)} <span class="muted">· nada entra na carteira sem confirmação</span></p>` : ""}
     ${b.closed ? `<h3 style="margin-top:14px">Encerradas antes</h3><p class="muted">${esc(b.closed)}</p>` : ""}
   </section>` : "";
-  return `${kpis}${alloc}${positions}${extra}${tradesCard(DATA.trades.filter((t) => t.trader === b.trader), false)}`;
+  return `${kpis}<section class="card"><h2>Evolução do P&amp;L de ${esc(first(b.trader))}</h2>${personCurve(b)}</section>${alloc}<section class="card"><h2>O que mais pesou no resultado</h2>${contribBars(b)}</section>${positions}${extra}${tradesCard(DATA.trades.filter((t) => t.trader === b.trader), false)}`;
 }
 
 const dayBrl = (h) => h.dayPct == null || h.valueBrl == null || h.kind !== "legs" ? null : h.valueBrl - h.valueBrl / (1 + h.dayPct / 100);
@@ -397,6 +394,53 @@ function movers() {
     <div><h3>Mais ganharam</h3>${up.map(item).join("") || `<div class="muted">Ninguém no positivo hoje.</div>`}</div>
     <div><h3>Mais perderam</h3>${dn.map(item).join("") || `<div class="muted">Ninguém no negativo hoje.</div>`}</div>
   </div></section>`;
+}
+
+// mini curva do P&L no ranking
+function spark(p) {
+  const { series } = seriesByDay();
+  const pts = (series.find((s) => s.p === p)?.pts || []).filter((v) => v != null);
+  if (pts.length < 2) return "";
+  const W = 90, H = 26, lo = Math.min(...pts, 0), hi = Math.max(...pts, 0), r = hi - lo || 1;
+  const x = (i) => i / (pts.length - 1) * W, y = (v) => 2 + (1 - (v - lo) / r) * (H - 4);
+  return `<svg class="spark" width="${W}" height="${H}" style="vertical-align:middle;margin-right:12px" aria-hidden="true"><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--grid)"/><path d="${pts.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("")}" fill="none" stroke="${color[p]}" stroke-width="2" stroke-linejoin="round"/></svg>`;
+}
+
+// curva da pessoa com área (verde acima de zero, vermelha abaixo)
+function personCurve(b) {
+  const { days, series } = seriesByDay();
+  const raw = series.find((s) => s.p === b.trader)?.pts || [];
+  const idx = raw.map((v, i) => [i, v]).filter(([, v]) => v != null);
+  if (idx.length < 2) return `<div class="empty">O gráfico aparece a partir do segundo dia de histórico.</div>`;
+  const W = 960, H = 240, m = { l: 70, r: 16, t: 12, b: 28 };
+  const vals = idx.map(([, v]) => v).concat([0]);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = Math.max((hi - lo) * .12, 3000); lo -= pad; hi += pad;
+  const i0 = idx[0][0], n = days.length - 1 - i0 || 1;
+  const x = (i) => m.l + (i - i0) / n * (W - m.l - m.r), y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
+  const line = idx.map(([i, v], k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  const area = `${line}L${x(idx.at(-1)[0]).toFixed(1)},${y(0).toFixed(1)}L${x(idx[0][0]).toFixed(1)},${y(0).toFixed(1)}Z`;
+  const grid = [0, 1, 2, 3].map((k) => { const v = lo + k / 3 * (hi - lo); return `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${BR(v / 1000)} mil</text>`; }).join("");
+  const step = Math.ceil(idx.length / 8);
+  const xl = idx.map(([i], k) => (k % step === 0 || k === idx.length - 1) ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${dayLabel(days, i)}</text>` : "").join("");
+  const id = "clip" + slug(b.trader);
+  const dots = idx.map(([i, v]) => `<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="${v >= 0 ? "var(--good)" : "var(--bad)"}" stroke="var(--surface-1)" stroke-width="2" data-tip="<b>${dayLabel(days, i)}</b><br>${sbrl(v)}"/>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Evolução do P&L">
+    <defs><clipPath id="${id}a"><rect x="0" y="0" width="${W}" height="${y(0)}"/></clipPath><clipPath id="${id}b"><rect x="0" y="${y(0)}" width="${W}" height="${H}"/></clipPath></defs>
+    ${grid}<path d="${area}" fill="var(--good)" opacity=".14" clip-path="url(#${id}a)"/><path d="${area}" fill="var(--bad)" opacity=".14" clip-path="url(#${id}b)"/>
+    <line x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--text-secondary)" stroke-dasharray="3 4" opacity=".6"/>
+    <path d="${line}" fill="none" stroke="${color[b.trader]}" stroke-width="2.5" stroke-linejoin="round"/>${dots}${xl}</svg>`;
+}
+
+// contribuição de cada posição para o resultado (barras divergentes)
+function contribBars(b) {
+  const rows = b.holdings.filter((h) => h.pnlBrl != null && Math.abs(h.pnlBrl) >= 1).sort((x, y) => y.pnlBrl - x.pnlBrl);
+  if (!rows.length) return `<div class="empty">Sem posições com resultado ainda.</div>`;
+  const max = Math.max(...rows.map((h) => Math.abs(h.pnlBrl)));
+  return `<div class="contrib">${rows.map((h) => { const w = Math.abs(h.pnlBrl) / max * 50;
+    return `<div class="crow" data-tip="<b>${esc(h.label)}</b><br>${sbrl(h.pnlBrl)}${h.pnlPct == null ? "" : ` (${pct(h.pnlPct, 1)})`}"><span class="clabel">${esc(h.label.split(" · ")[0])}</span>
+      <span class="cbar"><span style="${h.pnlBrl >= 0 ? `left:50%;width:${w}%;background:var(--good)` : `right:50%;width:${w}%;background:var(--bad)`}"></span></span>
+      <span class="num ${cls(h.pnlBrl)} cval">${sbrl(h.pnlBrl)}</span></div>`; }).join("")}</div>
+    <p class="muted" style="margin-top:8px">Resultado de cada posição aberta desde a entrada. Verde somou, vermelho tirou.</p>`;
 }
 
 function tradesCard(trades, withWho) {
