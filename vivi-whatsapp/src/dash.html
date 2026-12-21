@@ -70,6 +70,14 @@ th:first-child, td:first-child, .t { text-align: left; }
 th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
 tr.group td { background: var(--surface-2); font-weight: 600; font-size: 13px; padding: 6px 8px; }
 .asset { font-weight: 600; }
+.live { font-size: 12px; margin-top: 2px; }
+.live .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--up, #008a17); margin-right: 6px; vertical-align: 1px; animation: pulse 2s infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+.sorter { display: flex; gap: 6px; flex-wrap: wrap; margin: -4px 0 12px; }
+.sorter button { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--grid); background: transparent; color: var(--text-secondary); cursor: pointer; }
+.sorter button[aria-pressed="true"] { background: var(--text-primary, #111); color: var(--surface-1, #fff); border-color: transparent; }
+.movers { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 560px) { .movers { grid-template-columns: 1fr; } }
 .badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--text-secondary); margin-left: 6px; font-weight: 500; vertical-align: 1px; }
 .scroll { overflow-x: auto; }
 .legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 8px; font-size: 13px; color: var(--text-secondary); }
@@ -102,6 +110,7 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
   <div class="head">
     <h1>VEFT Investing</h1>
     <div class="muted num" id="updated">Carregando…</div>
+    <div class="muted num live" id="live"></div>
   </div>
   <p class="intro">Carteiras do paper trading do grupo, marcadas a mercado: ranking, P&amp;L, posições e trades. Cada um começou com R$ 1.000.000 imaginários, sem custos.</p>
   <nav class="tabs" id="tabs" role="tablist"></nav>
@@ -123,7 +132,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const fmtDay = (d) => d ? d.slice(8, 10) + "/" + d.slice(5, 7) : "";
 const first = (n) => n === "Felipe Rosset" ? "Fe" : n.split(" ")[0];
 
-let DATA = null, color = {}, tab = "geral";
+let DATA = null, color = {}, tab = "geral", SORT = "classe", loadedAt = 0;
+const slug = (p) => first(p).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 // dica ao passar o mouse ou tocar (qualquer elemento com data-tip)
 const tipEl = document.getElementById("tip");
@@ -143,10 +153,26 @@ async function load() {
   DATA.books.forEach((b, i) => (b.rank = i + 1));
   const when = new Date(DATA.updatedAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
   document.getElementById("updated").textContent = `Preços de ${when} (Brasília)` + (DATA.usdbrl ? ` · USDBRL ${BR(DATA.usdbrl, 4)}` : "");
-  renderTabs(); render();
+  loadedAt = Date.now();
+  const h = decodeURIComponent(location.hash.slice(1));
+  const fromHash = DATA.participants.find((p) => slug(p) === h);
+  if (fromHash) tab = fromHash;
+  renderTabs(); render(); tick();
 }
 
-function go(id) { tab = id; renderTabs(); render(); scrollTo({ top: 0 }); }
+function go(id) {
+  tab = id; renderTabs(); render(); scrollTo({ top: 0 });
+  history.replaceState(null, "", id === "geral" ? location.pathname : "#" + slug(id));
+}
+addEventListener("hashchange", () => { const p = DATA && DATA.participants.find((x) => slug(x) === location.hash.slice(1)); go(p || "geral"); });
+
+// "ao vivo": quanto tempo desde a última atualização
+function tick() {
+  const el = document.getElementById("live"); if (!el || !loadedAt) return;
+  const s = Math.round((Date.now() - loadedAt) / 1000);
+  el.innerHTML = `<span class="dot"></span>ao vivo · atualizado ${s < 60 ? `há ${s}s` : `há ${Math.floor(s / 60)} min`}`;
+}
+setInterval(tick, 1000);
 
 function renderTabs() {
   const tabs = [["geral", "Geral", null], ...DATA.participants.map((p) => [p, first(p), color[p]])];
@@ -159,6 +185,7 @@ function render() {
   const v = document.getElementById("view");
   v.innerHTML = tab === "geral" ? geral() : pessoa(DATA.books.find((b) => b.trader === tab));
   v.querySelectorAll("[data-go]").forEach((el) => el.onclick = () => go(el.dataset.go));
+  v.querySelectorAll("[data-sort]").forEach((el) => el.onclick = () => { SORT = el.dataset.sort; render(); });
 }
 
 const legend = () => `<div class="legend">${DATA.participants.map((p) => `<span><span class="swatch" style="background:${color[p]}"></span>${esc(p)}</span>`).join("")}</div>`;
@@ -181,6 +208,7 @@ function geral() {
       <div class="tot num">${brl(b.total)}</div></div>`).join("")}
     <p class="muted" style="margin-top:8px">P&amp;L contra os R$ 1.000.000 iniciais. O dia é contra a marca das 19h de ${fmtDay(DATA.prevDay) || "ontem"}. Toque num nome para ver a carteira.</p>
   </section>
+  ${movers()}
   ${orders.length ? `<section class="card"><h2>Ordens pendentes</h2>${orders.map((b) => `<div class="list-item"><b>${esc(first(b.trader))}</b> · ${esc(b.orders)} <span class="muted">· aguardando gatilho</span></div>`).join("")}</section>` : ""}
   <div class="grid2">
     <section class="card"><h2>P&amp;L acumulado</h2>${pnlBars()}</section>
@@ -293,7 +321,7 @@ function dailyBars() {
 function pessoa(b) {
   const ini = DATA.initialCash, prev = b.total - b.dayPnl, posTotal = b.total - b.cash;
   const kpis = `<div class="kpis">
-    <div class="kpi"><div class="l">Patrimônio</div><div class="v num">${brl(b.total)}</div><div class="l">${b.rank}º de ${DATA.books.length}</div></div>
+    <div class="kpi"><div class="l">Patrimônio</div><div class="v num">${brl(b.total)}</div><div class="l">${b.rank}º de ${DATA.books.length}${b.rank > 1 ? ` · ${brl(DATA.books[0].total - b.total)} atrás do líder` : " · na liderança"}</div></div>
     <div class="kpi"><div class="l">P&amp;L acumulado</div><div class="v num ${cls(b.total - ini)}">${sbrl(b.total - ini)}</div><div class="l ${cls(b.returnPct)}">${pct(b.returnPct)}</div></div>
     <div class="kpi"><div class="l">P&amp;L do dia</div><div class="v num ${cls(b.dayPnl)}">${sbrl(b.dayPnl)}</div><div class="l ${cls(b.dayPnl)}">${pct(prev ? b.dayPnl / prev * 100 : 0)}</div></div>
     <div class="kpi"><div class="l">Caixa</div><div class="v num">${brl(b.cash)}</div><div class="l">${BR(b.cash / b.total * 100, 1)}% do patrimônio</div></div>
@@ -303,7 +331,7 @@ function pessoa(b) {
   const byCls = {};
   for (const h of b.holdings) byCls[h.cls] = (byCls[h.cls] || 0) + (h.valueBrl ?? 0);
   const classes = CLASS_ORDER.filter((c) => byCls[c] != null);
-  const ccolor = (c) => COLORS[CLASS_SLOT[c] ?? 6];
+  const ccolor = (c) => CLASS_SLOT[c] == null && !CLASS_ORDER.includes(c) ? "transparent" : COLORS[CLASS_SLOT[c] ?? 6];
   const parts = [["Caixa", b.cash, "var(--text-secondary)"], ...classes.map((c) => [c, byCls[c], ccolor(c)])];
   const gross = parts.reduce((a, [, v]) => a + Math.max(0, v), 0) || 1;
   const alloc = `<section class="card"><h2>Alocação</h2>
@@ -312,8 +340,11 @@ function pessoa(b) {
     ${parts.some(([, v]) => v < 0) ? `<p class="muted" style="margin-top:10px">Valores negativos são posições vendidas (short) ou estruturas com marca negativa; não entram na barra.</p>` : ""}
   </section>`;
 
-  const rows = classes.map((c) => {
-    const hs = b.holdings.filter((h) => h.cls === c);
+  const SORTS = { classe: "Por classe", resultado: "Resultado", dia: "Dia", peso: "Peso" };
+  const key = { resultado: (h) => h.pnlBrl ?? 0, dia: (h) => dayBrl(h) ?? 0, peso: (h) => Math.abs(h.valueBrl ?? 0) }[SORT];
+  const G = key ? [{ c: "Todas as posições", hs: [...b.holdings].sort((x, y) => key(y) - key(x)) }] : classes.map((c) => ({ c, hs: b.holdings.filter((h) => h.cls === c) }));
+  const sorter = `<div class="sorter">${Object.entries(SORTS).map(([k, l]) => `<button data-sort="${k}" aria-pressed="${SORT === k}">${l}</button>`).join("")}</div>`;
+  const rows = G.map(({ c, hs }) => {
     const sub = hs.reduce((a, h) => a + (h.valueBrl ?? 0), 0);
     return `<tr class="group"><td colspan="5"><span class="swatch" style="background:${ccolor(c)}"></span> ${esc(c)}</td><td>${brl(sub)}</td><td>${BR(sub / b.total * 100, 1)}%</td><td></td></tr>` +
       hs.map((h) => {
@@ -330,8 +361,7 @@ function pessoa(b) {
           <td class="${cls(h.pnlBrl)}">${sbrl(h.pnlBrl)}<div class="muted">${h.pnlPct == null ? "" : pct(h.pnlPct, 1)}</div></td></tr>`;
       }).join("");
   }).join("");
-  const mob = classes.map((c) => {
-    const hs = b.holdings.filter((h) => h.cls === c);
+  const mob = G.map(({ c, hs }) => {
     const sub = hs.reduce((a, h) => a + (h.valueBrl ?? 0), 0);
     return `<div class="pgroup"><span><span class="swatch" style="background:${ccolor(c)}"></span> ${esc(c)}</span><span class="num">${brl(sub)} · ${BR(sub / b.total * 100, 1)}%</span></div>` + hs.map((h) => {
       const one = h.legs && h.legs.length === 1 ? h.legs[0] : null;
@@ -341,7 +371,7 @@ function pessoa(b) {
         <div class="r num">${brl(h.valueBrl)}<div class="${cls(h.pnlBrl)}" style="font-size:13px">${sbrl(h.pnlBrl)}${h.pnlPct == null ? "" : ` (${pct(h.pnlPct, 1)})`}</div></div></div>`;
     }).join("");
   }).join("") + `<div class="pgroup"><span>Caixa</span><span class="num">${brl(b.cash)} · ${BR(b.cash / b.total * 100, 1)}%</span></div>`;
-  const positions = `<section class="card"><h2>Posições</h2>${b.holdings.length ? `<div class="mob">${mob}</div><div class="scroll desk"><table>
+  const positions = `<section class="card"><h2>Posições</h2>${b.holdings.length ? `${sorter}<div class="mob">${mob}</div><div class="scroll desk"><table>
     <tr><th>Ativo</th><th>Qtd</th><th>Preço médio</th><th>Preço atual</th><th>Dia</th><th>Valor (R$)</th><th>% carteira</th><th>Resultado</th></tr>
     ${rows}
     <tr class="group"><td colspan="5">Caixa</td><td>${brl(b.cash)}</td><td>${BR(b.cash / b.total * 100, 1)}%</td><td></td></tr>
@@ -355,6 +385,20 @@ function pessoa(b) {
   return `${kpis}${alloc}${positions}${extra}${tradesCard(DATA.trades.filter((t) => t.trader === b.trader), false)}`;
 }
 
+const dayBrl = (h) => h.dayPct == null || h.valueBrl == null || h.kind !== "legs" ? null : h.valueBrl - h.valueBrl / (1 + h.dayPct / 100);
+
+function movers() {
+  const all = DATA.books.flatMap((b) => b.holdings.map((h) => ({ b, h, d: dayBrl(h) }))).filter((x) => x.d != null && Math.abs(x.d) >= 1);
+  if (!all.length) return "";
+  const up = all.filter((x) => x.d > 0).sort((a, b) => b.d - a.d).slice(0, 4);
+  const dn = all.filter((x) => x.d < 0).sort((a, b) => a.d - b.d).slice(0, 4);
+  const item = ({ b, h, d }) => `<div class="list-item" data-go="${esc(b.trader)}" style="cursor:pointer"><span class="swatch" style="background:${color[b.trader]};margin-right:6px"></span><b>${esc(first(b.trader))}</b> · ${esc(h.label)}<div class="muted num"><span class="${cls(d)}">${sbrl(d)}</span> · ${pct(h.dayPct)} hoje</div></div>`;
+  return `<section class="card"><h2>Destaques do dia</h2><div class="movers">
+    <div><h3>Mais ganharam</h3>${up.map(item).join("") || `<div class="muted">Ninguém no positivo hoje.</div>`}</div>
+    <div><h3>Mais perderam</h3>${dn.map(item).join("") || `<div class="muted">Ninguém no negativo hoje.</div>`}</div>
+  </div></section>`;
+}
+
 function tradesCard(trades, withWho) {
   return `<section class="card"><h2>${withWho ? "Últimas operações" : "Operações"}</h2>${trades.length ? `<div class="scroll"><table>
     <tr><th>Quando</th>${withWho ? `<th class="t">Quem</th>` : ""}<th class="t">Operação</th><th>Qtd</th><th>Preço</th><th>Total (R$)</th></tr>
@@ -366,7 +410,8 @@ function tradesCard(trades, withWho) {
 }
 
 load().catch(() => (document.getElementById("updated").textContent = "Não consegui carregar os dados."));
-setInterval(() => load().catch(() => {}), 120000);
+setInterval(() => { if (!document.hidden) load().catch(() => {}); }, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - loadedAt > 30000) load().catch(() => {}); });
 </script>
 </body>
 </html>
