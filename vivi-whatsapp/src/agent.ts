@@ -70,6 +70,8 @@ const structureTool = (names: string[]): Tool => ({
   },
   strict: true,
 });
+const hasFallback = (model: string) => /^claude-(opus-5|fable-5|mythos-5|sonnet-5-5)/.test(model);
+
 const webSearchTool = { type: "web_search_20260318", name: "web_search", max_uses: 5 } as unknown as Tool;
 const sendTool: Tool = {
   name: "send_whatsapp_message",
@@ -203,9 +205,8 @@ export class Agent {
         max_tokens: 4000,
         output_config: { effort: "low" },
         cache_control: { type: "ephemeral" },
-        // Se o modelo recusar por política, a API tenta num modelo reserva na mesma chamada.
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
+        // Se o modelo recusar por política, a API tenta num modelo reserva na mesma chamada (o Haiku não tem reserva).
+        ...(hasFallback(this.cfg.claudeModel) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
         system: systemPrompt(this.cfg, new Date()),
         tools,
         messages,

@@ -36,7 +36,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     allowedSenders: list(env.ALLOWED_SENDERS, digits),
     allowedGroups: list(env.ALLOWED_GROUPS, (s) => s.toLowerCase()),
     anthropicApiKey: env.ANTHROPIC_API_KEY ?? "",
-    claudeModel: env.CLAUDE_MODEL?.trim() || "claude-opus-5-5",
+    claudeModel: env.CLAUDE_MODEL?.trim() || "claude-haiku-5-5",
     dataDir: env.DATA_DIR?.trim() || "./data",
     sendApiToken: env.SEND_API_TOKEN ?? "",
     port: Number(env.PORT) || 8080,
