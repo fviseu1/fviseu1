@@ -82,3 +82,19 @@ test("custo: Sonnet 5.5 com cache e busca", async () => {
   const c = costUsd("claude-sonnet-5-5", { input: 1_000_000, cache_read: 1_000_000, cache_write: 0, output: 100_000, searches: 2 });
   assert.ok(Math.abs(c - (2 + 0.1 + 1 + 0.02)) < 1e-9);
 });
+
+test("pedido de trade sem marcar a Vivi", async () => {
+  const { looksLikeTrade } = await import("../src/gate.ts");
+  assert.equal(looksLikeTrade("Compra 100k BRL de ONON"), true);
+  assert.equal(looksLikeTrade("vendo 50 NVDA"), true);
+  assert.equal(looksLikeTrade("quanto tá o dólar?"), true);
+  assert.equal(looksLikeTrade("compramos pizza hoje?"), false);
+  assert.equal(looksLikeTrade("bom dia galera"), false);
+});
+
+test("Edmond vira Ed Safdie", async () => {
+  const { resolveTrader, parseParticipants } = await import("../src/league.ts");
+  const ps = parseParticipants("Felipe Viseu;Ed Safdie;Felipe Rosset;Tom Barbosa");
+  assert.equal(resolveTrader(ps, undefined, "Edmond"), "Ed Safdie");
+  assert.equal(resolveTrader(ps, undefined, "Felipe"), null);
+});

@@ -36,7 +36,7 @@ export function resolveTrader(ps: Participant[], senderNumber: string | undefine
   const exact = ps.filter((p) => fold(p.name) === n);
   if (exact.length === 1) return exact[0].name;
   const words = n.split(/\s+/);
-  const loose = ps.filter((p) => words.every((w) => fold(p.name).split(/\s+/).some((pw) => pw.startsWith(w))));
+  const loose = ps.filter((p) => words.every((w) => fold(p.name).split(/\s+/).some((pw) => pw.startsWith(w) || (pw.length >= 2 && w.startsWith(pw)))));
   return loose.length === 1 ? loose[0].name : null;
 }
 

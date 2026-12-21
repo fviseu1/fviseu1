@@ -25,6 +25,14 @@ export function callsBot(text: string, botName: string): boolean {
   return t === name || t.startsWith(name + " ") || t.startsWith(name + ",") || t.startsWith(name + ":") || t.startsWith(name + "!") || t.startsWith(name + "?");
 }
 
+/** Pedido claro de trade ou cotação ("compra 100k BRL de ONON", "vendo 50 NVDA", "quanto tá o dólar"), mesmo sem chamar a Vivi. */
+export function looksLikeTrade(text: string): boolean {
+  const t = text.trim().toLowerCase();
+  if (!t || t.length > 200) return false;
+  return /^(compra|compre|comprar|compro|comprando|vende|venda|vender|vendo|vendendo|zera|zerar|zero|zerando|encerra|encerrar|shorta|shortar|shorto|short|long|buy|sell|cota|cote|cotar|cotação|cotacao)(?![\p{L}\d])/u.test(t)
+    || /^quanto (t[aá]|est[aá]|vale|custa)(?![\p{L}\d])/u.test(t);
+}
+
 export function decide(cfg: Config, m: Incoming): Decision {
   if (m.fromMe) return { action: "ignore", reason: "from_me" };
   if (!m.text.trim()) return { action: "ignore", reason: "no_text" };

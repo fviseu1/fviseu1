@@ -9,7 +9,7 @@ import { Agent } from "./agent.ts";
 import { digits, loadConfig } from "./config.ts";
 import { Store } from "./db.ts";
 import { cleanMentions, extractIncoming, type BotIds } from "./extract.ts";
-import { decide, isOwner } from "./gate.ts";
+import { decide, isOwner, looksLikeTrade } from "./gate.ts";
 import { loadStart, resolveTrader } from "./league.ts";
 import { startRoutines } from "./routines.ts";
 import { dashData, dashHtml } from "./dash.ts";
@@ -62,9 +62,12 @@ async function handle(raw: any): Promise<void> {
   if (!m) return;
   let d = decide(cfg, m);
   // Resposta curta ("sim", "confirmo") de quem tem trade esperando confirmação vale mesmo sem chamar a Vivi.
-  if (d.action === "ignore" && d.reason === "not_called" && m.text.trim().length <= 40) {
+  // No grupo da liga, pedido claro de trade de um participante também vale sem marcar a Vivi.
+  if (d.action === "ignore" && d.reason === "not_called") {
     const trader = resolveTrader(cfg.participants, m.senderNumber, m.senderName);
-    if (trader && store.hasPending(trader)) d = decide(cfg, { ...m, mentionsBot: true });
+    const confirming = m.text.trim().length <= 40 && !!trader && store.hasPending(trader);
+    const tradeAsk = m.isGroup && m.chatId === cfg.tradingGroup && looksLikeTrade(m.text);
+    if (confirming || tradeAsk) d = decide(cfg, { ...m, mentionsBot: true });
   }
   if (d.action === "ignore") {
     if (d.reason === "not_called" && m.isGroup) log("grupo: mensagem sem chamar a Vivi");
