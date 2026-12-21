@@ -66,6 +66,16 @@ Authorization: Bearer <SEND_API_TOKEN>
 ```
 (Em Settings → Networking → Generate Domain você cria esse endereço.)
 
+## Liga VEFT Investing (paper trading)
+- Variáveis: `TRADING_GROUP` (id do grupo, `...@g.us`), `PARTICIPANTS` (padrão
+  `Felipe Viseu;Ed Safdie;Felipe Rosset;Tom Barbosa`; dá para pôr o número de cada um:
+  `Felipe Viseu:5511999999999;...`), `INITIAL_CASH` (padrão 1000000).
+- Trade: alguém pede ("Vivi, compra 100 NVDA"), ela cota de verdade (Yahoo Finance), mostra o preço e só
+  registra depois do "sim" da mesma pessoa (vale 15 min). Sem venda a descoberto, ações inteiras.
+- Rotinas (Brasília): update de mercado seg a sex 9h, 12h e 16h; ranking + link do dashboard seg a sex 19h;
+  agenda de balanços e dados econômicos segunda 8h. Só saem em `live` e com `TRADING_GROUP`.
+- Dashboard público, só leitura: a raiz do domínio do Railway (Settings → Networking → Generate Domain).
+
 ## Limites de segurança
 - Grupos fora de `ALLOWED_GROUPS` e privados fora de `ALLOWED_SENDERS` são ignorados.
 - No máximo 60 respostas por hora e 20 mensagens por dia para outros números (`MAX_OUTBOUND_PER_DAY`).

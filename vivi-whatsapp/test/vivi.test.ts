@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { loadConfig } from "../src/config.ts";
 import { callsBot, decide, type Incoming } from "../src/gate.ts";
 import { extractIncoming } from "../src/extract.ts";
-import { positions, unrealized } from "../src/trading.ts";
 import { getQuote, normalizePair, parseAwesome } from "../src/quotes.ts";
 import { Store } from "../src/db.ts";
 
@@ -53,19 +52,6 @@ test("lê mensagem de grupo com LID, menção e número real", () => {
   assert.equal(extractIncoming({ key: { remoteJid: "status@broadcast" } } as any, bot), null);
 });
 
-test("posição e resultado com preço médio", () => {
-  const t = (side: "buy" | "sell", amount: number, price: number, id = 0) => ({ id, chat_id: "g", trader: "Ana", side, pair: "USD-BRL", amount, price, created_at: 0 });
-  const [p] = positions([t("buy", 1000, 5.0), t("buy", 1000, 6.0), t("sell", 500, 6.5)]);
-  assert.equal(p.amount, 1500);
-  assert.equal(p.avgPrice, 5.5);
-  assert.equal(p.realized, 500);
-  assert.equal(unrealized(p, 6.0), 750);
-  const [flat] = positions([t("buy", 100, 5), t("sell", 100, 4)]);
-  assert.deepEqual([flat.amount, flat.avgPrice, flat.realized], [0, 0, -100]);
-  const [flip] = positions([t("buy", 100, 5), t("sell", 300, 6)]);
-  assert.deepEqual([flip.amount, flip.avgPrice, flip.realized], [-200, 6, 100]);
-});
-
 test("cotação: pares e reserva do Banco Central", async () => {
   assert.equal(normalizePair("dólar"), "USD-BRL");
   assert.equal(normalizePair("usdbrl"), "USD-BRL");
@@ -89,4 +75,10 @@ test("banco: histórico, trades e teto de envios", () => {
   assert.equal(s.trades("c").length, 1);
   s.logOutbound("5511");
   assert.equal(s.outboundToday(), 1);
+});
+
+test("custo: Sonnet 5.5 com cache e busca", async () => {
+  const { costUsd } = await import("../src/agent.ts");
+  const c = costUsd("claude-sonnet-5-5", { input: 1_000_000, cache_read: 1_000_000, cache_write: 0, output: 100_000, searches: 2 });
+  assert.ok(Math.abs(c - (2 + 0.1 + 1 + 0.02)) < 1e-9);
 });

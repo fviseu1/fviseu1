@@ -2,42 +2,91 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import type { Store } from "./db.ts";
-import { getQuote } from "./quotes.ts";
-import { positions, unrealized } from "./trading.ts";
-import { systemPrompt } from "./prompt.ts";
-import { digits } from "./config.ts";
+import { markBooks, proposeTrade, storeBooks, type LeagueStart, type Proposal } from "./league.ts";
+import { fxToBrl, getAssetQuote } from "./market.ts";
+import { nowLine, systemPrompt } from "./prompt.ts";
+import { digits, type Config } from "./config.ts";
 
 type Tool = Anthropic.Beta.BetaTool;
 type MessageParam = Anthropic.Beta.BetaMessageParam;
 
 const quoteTool: Tool = {
   name: "get_quote",
-  description: "Cotação atual de um par de moedas ou cripto contra o real, ex.: USD-BRL, EUR-BRL, BTC-BRL. Aceita 'dólar', 'euro', 'bitcoin'.",
-  input_schema: { type: "object", properties: { pair: { type: "string" } }, required: ["pair"], additionalProperties: false },
+  description:
+    "Cotação real de ação (B3 ou EUA), ETF, índice, cripto, câmbio, opção americana ou futuro. Tickers da B3 como PETR4, VALE3, BOVA11; EUA como AAPL, NVDA, SPY; cripto BTC-USD; câmbio USDBRL=X ou 'dólar'; futuros MES=F, ES=F, GC=F; opção americana no formato OCC: ativo + AAMMDD + C/P + strike×1000 em 8 dígitos, ex.: MU270716C01000000 = MU call 1000 vencendo 16/07/2027 (1 contrato = 100 ações). Mostra a sessão (pregão, after-market, fechado) e o valor em reais.",
+  input_schema: { type: "object", properties: { symbol: { type: "string" } }, required: ["symbol"], additionalProperties: false },
   strict: true,
 };
-const tradeTool: Tool = {
-  name: "record_trade",
-  description: "Registra uma compra ou venda simulada de quem enviou a mensagem atual. Sem preço, usa a cotação atual (venda para compras, compra para vendas).",
+const proposeTool = (names: string[]): Tool => ({
+  name: "propose_trade",
+  description:
+    "Prepara uma compra ou venda na liga com a cotação real de agora e confere caixa/posição. NÃO registra: depois mostre o preço e peça para a pessoa confirmar. Informe quantity OU brl_amount (o outro null).",
   input_schema: {
     type: "object",
     properties: {
+      trader: { type: "string", enum: names, description: "dono da carteira: sempre quem pediu" },
       side: { type: "string", enum: ["buy", "sell"] },
-      pair: { type: "string", description: "ex.: USD-BRL" },
-      amount: { type: "number", description: "quantidade da moeda base, ex.: 1000 dólares" },
-      price: { type: ["number", "null"], description: "preço por unidade, ou null para usar a cotação atual" },
+      symbol: { type: "string" },
+      quantity: { type: ["number", "null"], description: "quantidade de ações/unidades" },
+      brl_amount: { type: ["number", "null"], description: "valor em reais a investir/vender" },
     },
-    required: ["side", "pair", "amount", "price"],
+    required: ["trader", "side", "symbol", "quantity", "brl_amount"],
     additionalProperties: false,
   },
   strict: true,
-};
+});
+const confirmTool = (names: string[]): Tool => ({
+  name: "confirm_trade",
+  description: "Registra a última proposta de trade da pessoa, só depois que ela confirmou o preço nesta conversa. Propostas valem 15 minutos.",
+  input_schema: { type: "object", properties: { trader: { type: "string", enum: names } }, required: ["trader"], additionalProperties: false },
+  strict: true,
+});
+const cancelTool = (names: string[]): Tool => ({
+  name: "cancel_trade",
+  description: "Descarta a proposta de trade pendente da pessoa.",
+  input_schema: { type: "object", properties: { trader: { type: "string", enum: names } }, required: ["trader"], additionalProperties: false },
+  strict: true,
+});
 const portfolioTool: Tool = {
   name: "get_portfolio",
-  description: "Posições em aberto e resultado (realizado e não realizado) da simulação neste chat. Filtra por nome se informado.",
+  description: "Carteiras da liga marcadas a mercado em reais: caixa, posições, resultado e ranking. trader null traz todos.",
   input_schema: { type: "object", properties: { trader: { type: ["string", "null"] } }, required: ["trader"], additionalProperties: false },
   strict: true,
 };
+const structureTool = (names: string[]): Tool => ({
+  name: "update_structure",
+  description:
+    "Para estruturas que não têm cotação automática (OTC, títulos, futuros importados) ou para encerrar uma posição importada: action 'mark' grava o valor atual em reais; 'close' encerra pelo valor em reais recebido (negativo se pagou). Só com pedido explícito do dono da carteira e valor confirmado por ele.",
+  input_schema: {
+    type: "object",
+    properties: {
+      trader: { type: "string", enum: names },
+      holding_id: { type: "string", description: "id da posição, como em get_portfolio" },
+      action: { type: "string", enum: ["mark", "close"] },
+      value_brl: { type: "number" },
+    },
+    required: ["trader", "holding_id", "action", "value_brl"],
+    additionalProperties: false,
+  },
+  strict: true,
+});
+/** US$ por milhão de tokens: entrada, saída, leitura de cache. Escrita de cache = 1,25 × entrada. */
+const PRICES: Record<string, [number, number, number]> = {
+  "claude-opus-5-5": [4, 20, 0.2],
+  "claude-sonnet-5-5": [2, 10, 0.1],
+  "claude-haiku-5-5": [0.1, 0.5, 0.01],
+};
+const SEARCH_USD = 0.01;
+
+export function costUsd(model: string, u: { input: number; cache_read: number; cache_write: number; output: number; searches: number }): number {
+  const key = Object.keys(PRICES).find((k) => model.startsWith(k));
+  const [i, o, r] = key ? PRICES[key] : PRICES["claude-opus-5-5"];
+  return (u.input * i + u.cache_write * i * 1.25 + u.cache_read * r + u.output * o) / 1e6 + u.searches * SEARCH_USD;
+}
+
+const hasFallback = (model: string) => /^claude-(opus-5|fable-5|mythos-5|sonnet-5-5)/.test(model);
+
+const webSearchTool = { type: "web_search_20260318", name: "web_search", max_uses: 5 } as unknown as Tool;
 const sendTool: Tool = {
   name: "send_whatsapp_message",
   description: "Envia uma mensagem de WhatsApp do número da Vivi para outro número, a pedido do dono. Use só quando ele pedir explicitamente.",
@@ -53,6 +102,8 @@ const sendTool: Tool = {
 export interface TurnContext {
   chatId: string;
   senderName: string;
+  trader: string | null; // participante identificado pelo número/nome; null se não deu pra saber
+  onWorking?: () => Promise<void>; // avisa "Checando" na primeira consulta
   canSend: boolean; // só o dono, no privado
   sendMessage: (toNumber: string, text: string) => Promise<string>;
 }
@@ -60,43 +111,72 @@ export interface TurnContext {
 export class Agent {
   private client: Anthropic;
   private store: Store;
-  private model: string;
-  private botName: string;
-  constructor(store: Store, apiKey: string, model: string, botName: string) {
-    this.client = new Anthropic({ apiKey });
+  private cfg: Config;
+  private names: string[];
+  private start: LeagueStart | null;
+  constructor(store: Store, cfg: Config, start: LeagueStart | null) {
+    this.start = start;
+    this.client = new Anthropic({ apiKey: cfg.anthropicApiKey });
     this.store = store;
-    this.model = model;
-    this.botName = botName;
+    this.cfg = cfg;
+    this.names = cfg.participants.map((p) => p.name);
+  }
+
+  private checkTrader(input: any, ctx: TurnContext): string {
+    const trader = String(input.trader);
+    if (!this.names.includes(trader)) throw new Error(`${trader} não é participante da liga.`);
+    if (ctx.trader && ctx.trader !== trader) throw new Error(`Só ${trader} pode operar a própria carteira; quem pediu foi ${ctx.trader}.`);
+    return trader;
   }
 
   private async runTool(name: string, input: any, ctx: TurnContext): Promise<string> {
     switch (name) {
       case "get_quote": {
-        const q = await getQuote(String(input.pair));
-        return JSON.stringify(q);
+        const q = await getAssetQuote(String(input.symbol));
+        const fx = await fxToBrl(q.currency).catch(() => null);
+        return JSON.stringify({ ...q, price_brl: fx ? q.price * fx : null });
       }
-      case "record_trade": {
-        const amount = Number(input.amount);
-        if (!(amount > 0)) return "Quantidade inválida.";
-        let price = input.price == null ? NaN : Number(input.price);
-        let pair = String(input.pair).toUpperCase();
-        if (!(price > 0)) {
-          const q = await getQuote(pair);
-          pair = q.pair;
-          price = input.side === "buy" ? q.ask : q.bid;
-        }
-        const t = this.store.addTrade({ chat_id: ctx.chatId, trader: ctx.senderName, side: input.side, pair, amount, price });
-        return JSON.stringify(t);
+      case "propose_trade": {
+        const trader = this.checkTrader(input, ctx);
+        const p = await proposeTrade(
+          this.store,
+          { trader, side: input.side, symbol: String(input.symbol), qty: input.quantity ?? null, brlAmount: input.brl_amount ?? null },
+          this.names,
+          this.cfg.initialCash,
+          this.start,
+        );
+        this.store.setPending(trader, p);
+        return JSON.stringify({ status: "aguardando confirmação", ...p });
+      }
+      case "confirm_trade": {
+        const trader = this.checkTrader(input, ctx);
+        const row = this.store.takePending(trader);
+        if (!row) return "Não há proposta pendente (ou passou de 15 minutos). Cote de novo com propose_trade.";
+        const p = JSON.parse(row.data) as Proposal;
+        const t = this.store.addLeagueTrade({
+          trader, side: p.side, symbol: p.quote.symbol, name: p.quote.name, currency: p.quote.currency,
+          qty: p.qty, price: p.quote.price, fx: p.fx, mult: p.mult, session: p.quote.session, chat_id: ctx.chatId,
+        });
+        const book = storeBooks(this.store, this.names, this.cfg.initialCash, this.start).get(trader);
+        return JSON.stringify({ registrado: t, caixa_restante_brl: book?.cash });
+      }
+      case "update_structure": {
+        const trader = this.checkTrader(input, ctx);
+        const book = storeBooks(this.store, this.names, this.cfg.initialCash, this.start).get(trader);
+        const h = book?.holdings.find((x) => x.id === input.holding_id);
+        if (!h) return `Não achei a posição ${input.holding_id} de ${trader}. Veja os ids com get_portfolio.`;
+        if (h.kind === "legs" && input.action === "mark") return "Essa posição é marcada sozinha pela cotação; não precisa de marca manual.";
+        this.store.addAdjustment({ trader, holding_id: h.id, type: input.action, value_brl: Number(input.value_brl) });
+        return input.action === "mark" ? `Nova marca de ${h.label}: R$ ${Number(input.value_brl).toFixed(2)}.` : `${h.label} encerrada por R$ ${Number(input.value_brl).toFixed(2)} (resultado R$ ${(Number(input.value_brl) - h.costBrl).toFixed(2)}).`;
+      }
+      case "cancel_trade": {
+        const trader = this.checkTrader(input, ctx);
+        return this.store.cancelPending(trader) ? "Proposta cancelada." : "Não havia proposta pendente.";
       }
       case "get_portfolio": {
-        const all = positions(this.store.trades(ctx.chatId)).filter((p) => !input.trader || p.trader.toLowerCase().includes(String(input.trader).toLowerCase()));
-        const out = [];
-        for (const p of all) {
-          let mark: number | null = null;
-          if (p.amount !== 0) mark = await getQuote(p.pair).then((q) => (p.amount > 0 ? q.bid : q.ask)).catch(() => null);
-          out.push({ ...p, mark, unrealized: mark == null ? null : unrealized(p, mark) });
-        }
-        return JSON.stringify(out);
+        const books = await markBooks(storeBooks(this.store, this.names, this.cfg.initialCash, this.start), this.cfg.initialCash);
+        const f = input.trader ? books.filter((b) => b.trader.toLowerCase().includes(String(input.trader).toLowerCase())) : books;
+        return JSON.stringify({ ranking: books.map((b, i) => `${i + 1}. ${b.trader}`), carteiras: f, dashboard: this.cfg.publicUrl ? `${this.cfg.publicUrl}/` : null });
       }
       case "send_whatsapp_message": {
         if (!ctx.canSend) return "Sem permissão para enviar mensagens.";
@@ -117,21 +197,57 @@ export class Agent {
       else messages.push({ role: m.role, content: m.content });
     }
     while (messages.length && messages[0].role !== "user") messages.shift();
+    const last = messages.at(-1);
+    if (last && typeof last.content === "string") last.content += "\n\n" + nowLine(new Date());
 
-    const tools = [quoteTool, tradeTool, portfolioTool, ...(ctx.canSend ? [sendTool] : [])];
-    for (let i = 0; i < 6; i++) {
+    const tools = [
+      quoteTool, proposeTool(this.names), confirmTool(this.names), cancelTool(this.names), structureTool(this.names), portfolioTool, webSearchTool,
+      ...(ctx.canSend ? [sendTool] : []),
+    ];
+    return this.loop(messages, tools, ctx);
+  }
+
+  /** Texto para as rotinas (resumo de mercado, agenda da semana). Sem trades nem envios. */
+  async compose(task: string): Promise<string> {
+    const ctx: TurnContext = { chatId: "rotina", senderName: "rotina", trader: null, canSend: false, sendMessage: async () => "" };
+    return this.loop([{ role: "user", content: `${task}\n\n${nowLine(new Date())}` }], [quoteTool, portfolioTool, webSearchTool], ctx, 10, "rotina");
+  }
+
+  private async loop(messages: MessageParam[], tools: Tool[], ctx: TurnContext, maxRounds = 8, kind = "reply"): Promise<string> {
+    const used = { input: 0, cache_read: 0, cache_write: 0, output: 0, searches: 0, cost: 0, model: this.cfg.claudeModel };
+    try {
+      return await this.rounds(messages, tools, ctx, maxRounds, used);
+    } finally {
+      if (used.input + used.output > 0) {
+        this.store.addUsage({ kind, model: used.model, input: used.input, cache_read: used.cache_read, cache_write: used.cache_write, output: used.output, searches: used.searches, cost_usd: used.cost });
+        console.log(new Date().toISOString(), `custo ${kind}: US$ ${used.cost.toFixed(4)} (entrada ${used.input}, cache ${used.cache_read}, saída ${used.output}, buscas ${used.searches})`);
+      }
+    }
+  }
+
+  private async rounds(messages: MessageParam[], tools: Tool[], ctx: TurnContext, maxRounds: number, used: { input: number; cache_read: number; cache_write: number; output: number; searches: number; cost: number; model: string }): Promise<string> {
+    let warned = false;
+    for (let i = 0; i < maxRounds; i++) {
       const response = await this.client.beta.messages.create({
-        model: this.model,
+        model: this.cfg.claudeModel,
         max_tokens: 4000,
         output_config: { effort: "low" },
         cache_control: { type: "ephemeral" },
-        // Se o modelo recusar por política, a API tenta num modelo reserva na mesma chamada.
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-        system: systemPrompt(this.botName, new Date()),
+        // Se o modelo recusar por política, a API tenta num modelo reserva na mesma chamada (o Haiku não tem reserva).
+        ...(hasFallback(this.cfg.claudeModel) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+        system: [{ type: "text", text: systemPrompt(this.cfg), cache_control: { type: "ephemeral" } }],
         tools,
         messages,
       });
+
+      const u = response.usage;
+      const round = {
+        input: u.input_tokens ?? 0, cache_read: u.cache_read_input_tokens ?? 0, cache_write: u.cache_creation_input_tokens ?? 0,
+        output: u.output_tokens ?? 0, searches: u.server_tool_use?.web_search_requests ?? 0,
+      };
+      used.model = response.model;
+      used.input += round.input; used.cache_read += round.cache_read; used.cache_write += round.cache_write; used.output += round.output; used.searches += round.searches;
+      used.cost += costUsd(response.model, round);
 
       if (response.stop_reason === "refusal") return "Desculpa, não consigo ajudar com isso.";
       messages.push({ role: "assistant", content: response.content });
@@ -142,6 +258,10 @@ export class Agent {
         return response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
       }
 
+      if (!warned && ctx.onWorking) {
+        warned = true;
+        await ctx.onWorking().catch(() => {});
+      }
       const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
       for (const call of calls) {
         try {

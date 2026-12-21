@@ -17,6 +17,56 @@ export interface Trade {
   created_at: number;
 }
 
+export interface LeagueTrade {
+  id: number;
+  trader: string;
+  side: "buy" | "sell";
+  symbol: string;
+  name: string;
+  currency: string;
+  qty: number;
+  price: number; // na moeda do ativo
+  fx: number; // reais por unidade da moeda no momento do trade
+  mult: number; // multiplicador do contrato (opção 100, MES 5); 1 para ações
+  session: string; // pregão, after-market, fechado...
+  chat_id: string;
+  created_at: number;
+}
+
+export interface Pending {
+  id: number;
+  trader: string;
+  data: string; // JSON da proposta
+  expires_at: number;
+}
+
+export interface Adjustment {
+  id: number;
+  trader: string;
+  holding_id: string;
+  type: "mark" | "close"; // nova marca de uma estrutura, ou encerramento por um valor
+  value_brl: number;
+  created_at: number;
+}
+
+export interface UsageRow {
+  kind: string; // reply | rotina
+  model: string;
+  input: number;
+  cache_read: number;
+  cache_write: number;
+  output: number;
+  searches: number;
+  cost_usd: number;
+  created_at: number;
+}
+
+export interface Snapshot {
+  day: string; // AAAA-MM-DD (Brasília)
+  trader: string;
+  total: number;
+}
+
 export class Store {
   db: DatabaseSync;
 
@@ -28,6 +78,12 @@ export class Store {
       CREATE INDEX IF NOT EXISTS messages_chat ON messages (chat_id, id);
       CREATE TABLE IF NOT EXISTS trades (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, trader TEXT NOT NULL, side TEXT NOT NULL CHECK (side IN ('buy','sell')), pair TEXT NOT NULL, amount REAL NOT NULL, price REAL NOT NULL, created_at INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS trades_chat ON trades (chat_id, id);
+      CREATE TABLE IF NOT EXISTS league_trades (id INTEGER PRIMARY KEY AUTOINCREMENT, trader TEXT NOT NULL, side TEXT NOT NULL CHECK (side IN ('buy','sell')), symbol TEXT NOT NULL, name TEXT NOT NULL, currency TEXT NOT NULL, qty REAL NOT NULL, price REAL NOT NULL, fx REAL NOT NULL, mult REAL NOT NULL DEFAULT 1, session TEXT NOT NULL, chat_id TEXT NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS pending (id INTEGER PRIMARY KEY AUTOINCREMENT, trader TEXT NOT NULL, data TEXT NOT NULL, expires_at INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS snapshots (day TEXT NOT NULL, trader TEXT NOT NULL, total REAL NOT NULL, PRIMARY KEY (day, trader));
+      CREATE TABLE IF NOT EXISTS adjustments (id INTEGER PRIMARY KEY AUTOINCREMENT, trader TEXT NOT NULL, holding_id TEXT NOT NULL, type TEXT NOT NULL CHECK (type IN ('mark','close')), value_brl REAL NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS jobs_done (job TEXT PRIMARY KEY, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS usage (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, model TEXT NOT NULL, input INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL, output INTEGER NOT NULL, searches INTEGER NOT NULL, cost_usd REAL NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS outbound (id INTEGER PRIMARY KEY AUTOINCREMENT, to_number TEXT NOT NULL, created_at INTEGER NOT NULL);
     `);
   }
@@ -56,7 +112,72 @@ export class Store {
     return (this.db.prepare("SELECT COUNT(*) AS n FROM outbound WHERE created_at > ?").get(since) as { n: number }).n;
   }
 
+  addUsage(u: Omit<UsageRow, "created_at">): void {
+    this.db.prepare("INSERT INTO usage (kind, model, input, cache_read, cache_write, output, searches, cost_usd, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(u.kind, u.model, u.input, u.cache_read, u.cache_write, u.output, u.searches, u.cost_usd, Date.now());
+  }
+
+  /** Custo somado desde um instante (ms), com o número de respostas. */
+  usageSince(since: number): { replies: number; cost_usd: number } {
+    const r = this.db.prepare("SELECT COUNT(CASE WHEN kind = 'reply' THEN 1 END) AS n, COALESCE(SUM(cost_usd), 0) AS c FROM usage WHERE created_at >= ?").get(since) as { n: number; c: number };
+    return { replies: r.n, cost_usd: r.c };
+  }
+
   logOutbound(toNumber: string): void {
     this.db.prepare("INSERT INTO outbound (to_number, created_at) VALUES (?, ?)").run(toNumber, Date.now());
+  }
+
+  addLeagueTrade(t: Omit<LeagueTrade, "id" | "created_at">, at = Date.now()): LeagueTrade {
+    const r = this.db
+      .prepare("INSERT INTO league_trades (trader, side, symbol, name, currency, qty, price, fx, mult, session, chat_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(t.trader, t.side, t.symbol, t.name, t.currency, t.qty, t.price, t.fx, t.mult, t.session, t.chat_id, at);
+    return { ...t, id: Number(r.lastInsertRowid), created_at: at };
+  }
+
+  leagueTrades(): LeagueTrade[] {
+    return this.db.prepare("SELECT * FROM league_trades ORDER BY created_at, id").all() as unknown as LeagueTrade[];
+  }
+
+  addAdjustment(a: Omit<Adjustment, "id" | "created_at">): void {
+    this.db.prepare("INSERT INTO adjustments (trader, holding_id, type, value_brl, created_at) VALUES (?, ?, ?, ?, ?)").run(a.trader, a.holding_id, a.type, a.value_brl, Date.now());
+  }
+
+  adjustments(): Adjustment[] {
+    return this.db.prepare("SELECT * FROM adjustments ORDER BY id").all() as unknown as Adjustment[];
+  }
+
+  /** Guarda a proposta de trade; uma nova do mesmo participante substitui a anterior. */
+  setPending(trader: string, data: unknown, ttlMs = 15 * 60_000): number {
+    this.db.prepare("UPDATE pending SET done = 1 WHERE trader = ? AND done = 0").run(trader);
+    const r = this.db.prepare("INSERT INTO pending (trader, data, expires_at) VALUES (?, ?, ?)").run(trader, JSON.stringify(data), Date.now() + ttlMs);
+    return Number(r.lastInsertRowid);
+  }
+
+  takePending(trader: string): Pending | null {
+    const row = this.db.prepare("SELECT id, trader, data, expires_at FROM pending WHERE trader = ? AND done = 0 AND expires_at > ? ORDER BY id DESC LIMIT 1").get(trader, Date.now()) as Pending | undefined;
+    if (!row) return null;
+    this.db.prepare("UPDATE pending SET done = 1 WHERE id = ?").run(row.id);
+    return row;
+  }
+
+  hasPending(trader: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM pending WHERE trader = ? AND done = 0 AND expires_at > ?").get(trader, Date.now());
+  }
+
+  cancelPending(trader: string): boolean {
+    return Number(this.db.prepare("UPDATE pending SET done = 1 WHERE trader = ? AND done = 0").run(trader).changes) > 0;
+  }
+
+  saveSnapshot(day: string, trader: string, total: number): void {
+    this.db.prepare("INSERT INTO snapshots (day, trader, total) VALUES (?, ?, ?) ON CONFLICT (day, trader) DO UPDATE SET total = excluded.total").run(day, trader, total);
+  }
+
+  snapshots(): Snapshot[] {
+    return this.db.prepare("SELECT day, trader, total FROM snapshots ORDER BY day").all() as unknown as Snapshot[];
+  }
+
+  /** true na primeira vez que o job roda (evita repetir o mesmo horário). */
+  claimJob(job: string): boolean {
+    return Number(this.db.prepare("INSERT OR IGNORE INTO jobs_done (job, at) VALUES (?, ?)").run(job, Date.now()).changes) > 0;
   }
 }

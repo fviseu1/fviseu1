@@ -2,6 +2,7 @@
 
 import makeWASocket, { Browsers, DisconnectReason, fetchLatestBaileysVersion, useMultiFileAuthState, type WASocket } from "baileys";
 import { createServer } from "node:http";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import pino from "pino";
 import { Agent } from "./agent.ts";
@@ -9,10 +10,20 @@ import { digits, loadConfig } from "./config.ts";
 import { Store } from "./db.ts";
 import { cleanMentions, extractIncoming, type BotIds } from "./extract.ts";
 import { decide, isOwner } from "./gate.ts";
+import { loadStart, resolveTrader } from "./league.ts";
+import { startRoutines } from "./routines.ts";
+import { dashData, dashHtml } from "./dash.ts";
 
 const cfg = loadConfig();
 const store = new Store(cfg.dataDir);
-const agent = new Agent(store, cfg.anthropicApiKey, cfg.claudeModel, cfg.botName);
+const start = loadStart();
+// histórico: a última marcação importada vira o primeiro ponto do gráfico
+if (start) {
+  const have = new Set(store.snapshots().map((s) => `${s.day}|${s.trader}`));
+  const seed = { ...(start.history ?? {}), [start.date]: start.totals };
+  for (const [day, totals] of Object.entries(seed)) for (const [trader, total] of Object.entries(totals)) if (!have.has(`${day}|${trader}`)) store.saveSnapshot(day, trader, total);
+}
+const agent = new Agent(store, cfg, start);
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
 let sock: WASocket | null = null;
@@ -49,9 +60,15 @@ async function sendToNumber(toNumber: string, text: string): Promise<string> {
 async function handle(raw: any): Promise<void> {
   const m = extractIncoming(raw, bot);
   if (!m) return;
-  const d = decide(cfg, m);
+  let d = decide(cfg, m);
+  // Resposta curta ("sim", "confirmo") de quem tem trade esperando confirmação vale mesmo sem chamar a Vivi.
+  if (d.action === "ignore" && d.reason === "not_called" && m.text.trim().length <= 40) {
+    const trader = resolveTrader(cfg.participants, m.senderNumber, m.senderName);
+    if (trader && store.hasPending(trader)) d = decide(cfg, { ...m, mentionsBot: true });
+  }
   if (d.action === "ignore") {
-    if (d.reason !== "not_called" && d.reason !== "from_me") log("ignored", d.reason);
+    if (d.reason === "not_called" && m.isGroup) log("grupo: mensagem sem chamar a Vivi");
+    else if (d.reason !== "from_me") log("ignored", d.reason);
     return;
   }
   if (d.action === "simulate") {
@@ -70,6 +87,8 @@ async function handle(raw: any): Promise<void> {
     const reply = await agent.reply({
       chatId: m.chatId,
       senderName: name,
+      trader: resolveTrader(cfg.participants, m.senderNumber, m.senderName),
+      onWorking: () => sendWithTyping(m.chatId, "Checando 👀"),
       canSend: !m.isGroup && isOwner(cfg, m.senderNumber),
       sendMessage: sendToNumber,
     });
@@ -82,28 +101,57 @@ async function handle(raw: any): Promise<void> {
 }
 
 async function connect(): Promise<void> {
-  const { state, saveCreds } = await useMultiFileAuthState(join(cfg.dataDir, "auth"));
+  const authDir = join(cfg.dataDir, "auth");
+  // RESET_AUTH=<qualquer texto novo> apaga o login uma única vez (para parear de novo).
+  const reset = process.env.RESET_AUTH?.trim();
+  const marker = join(cfg.dataDir, "reset-done");
+  if (reset && (!existsSync(marker) || readFileSync(marker, "utf8") !== reset)) {
+    rmSync(authDir, { recursive: true, force: true });
+    mkdirSync(cfg.dataDir, { recursive: true });
+    writeFileSync(marker, reset);
+    log("login apagado (RESET_AUTH), vou pedir código novo");
+  }
+  let { state, saveCreds } = await useMultiFileAuthState(authDir);
+  if (!state.creds.registered) {
+    // Ainda não pareado: começa do zero para não reaproveitar um pareamento pela metade.
+    rmSync(authDir, { recursive: true, force: true });
+    ({ state, saveCreds } = await useMultiFileAuthState(authDir));
+  }
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined as any }));
   sock = makeWASocket({
     auth: state,
     version,
     browser: Browsers.macOS("Chrome"),
-    logger: pino({ level: "warn" }),
+    logger: pino({ level: process.env.LOG_LEVEL || "warn" }),
     markOnlineOnConnect: false, // não aparece "online" o tempo todo no celular
     syncFullHistory: false,
   });
   sock.ev.on("creds.update", saveCreds);
 
   let pairingRequested = false;
+  // Se em 40s não abrir nem pedir pareamento, derruba e tenta de novo.
+  const watchdog = setTimeout(() => {
+    log("watchdog: registrado?", state.creds.registered);
+    if (!state.creds.registered) {
+      log("sem resposta do WhatsApp em 40s; reinicie o serviço para tentar de novo");
+    }
+  }, 40_000);
   sock.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
+    if (connection) log("conexão:", connection);
     // Primeira vez: em vez de QR code, pede um código para digitar no celular.
-    if (qr && !state.creds.registered && !pairingRequested) {
+    if ((qr || connection === "connecting") && !state.creds.registered && !pairingRequested) {
       pairingRequested = true;
+      await sleep(3000);
       if (!cfg.phoneNumber) {
         log("Defina VIVI_PHONE_NUMBER para gerar o código de pareamento.");
       } else {
         try {
+          log("pedindo código de pareamento...");
           const code = await sock!.requestPairingCode(cfg.phoneNumber);
+          clearTimeout(watchdog);
+          const show = () => !state.creds.registered && log(`CÓDIGO DE PAREAMENTO: ${code}`);
+          const again = setInterval(show, 20_000);
+          setTimeout(() => clearInterval(again), 180_000);
           log(`CÓDIGO DE PAREAMENTO: ${code}  (WhatsApp Business > Aparelhos conectados > Conectar com número de telefone)`);
         } catch (e) {
           log("não consegui pedir o código de pareamento; tento de novo na reconexão", e instanceof Error ? e.message : "");
@@ -111,21 +159,34 @@ async function connect(): Promise<void> {
       }
     }
     if (connection === "open") {
+      clearTimeout(watchdog);
       const me = sock!.user;
       bot = { pn: digits((me?.id ?? "").split(":")[0].split("@")[0]) || cfg.phoneNumber, lid: (me?.lid ?? "").split(":")[0].split("@")[0] };
       log(`conectado (modo ${cfg.mode})`);
+      // Aviso único no grupo da liga: ANNOUNCE_ID novo + ANNOUNCE_TEXT (use \n para quebrar linha).
+      const annId = process.env.ANNOUNCE_ID?.trim();
+      const annText = process.env.ANNOUNCE_TEXT?.replace(/\\n/g, "\n").trim();
+      if (cfg.mode === "live" && cfg.tradingGroup && annId && annText && store.claimJob(`announce-${annId}`)) {
+        setTimeout(() => sendWithTyping(cfg.tradingGroup, annText).then(() => log("aviso enviado no grupo")).catch((e) => log("aviso falhou", e?.message)), 5000);
+      }
       const groups = await sock!.groupFetchAllParticipating().catch(() => ({}));
       for (const g of Object.values(groups) as any[]) {
         log(`grupo: ${g.subject} -> ${g.id}${cfg.allowedGroups.has(g.id) ? " (permitido)" : ""}`);
       }
     }
     if (connection === "close") {
+      clearTimeout(watchdog);
       const code = (lastDisconnect?.error as any)?.output?.statusCode;
       if (code === DisconnectReason.loggedOut) {
         log("A Vivi foi desconectada no celular. Apague a pasta data/auth e pareie de novo.");
         return;
       }
-      log("conexão caiu, reconectando em 5s", code ?? "");
+      if (!state.creds.registered) {
+        // Sem pareamento: não fica pedindo código sem parar (o WhatsApp bloqueia com rate-overlimit).
+        log("não pareado; parado. Reinicie o serviço quando for digitar o código.", code ?? "");
+        return;
+      }
+      log("conexão caiu, reconectando em 5s", code ?? "", (lastDisconnect?.error as any)?.message?.slice(0, 120) ?? "");
       await sleep(5000);
       connect().catch((e) => log("erro ao reconectar", e?.message));
     }
@@ -145,6 +206,16 @@ async function connect(): Promise<void> {
 // Endpoint para outros apps (ex.: Instinct) pedirem envio: POST /send {"to":"5511...","text":"..."} com Authorization: Bearer <SEND_API_TOKEN>
 createServer(async (req, res) => {
   if (req.url === "/health") return void res.end("ok");
+  if (req.method === "GET" && (req.url === "/" || req.url === "/index.html")) {
+    return void res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" }).end(dashHtml);
+  }
+  if (req.method === "GET" && req.url === "/api/dash") {
+    try {
+      return void res.writeHead(200, { "content-type": "application/json", "cache-control": "no-cache" }).end(await dashData(store, cfg));
+    } catch (e) {
+      return void res.writeHead(500).end("erro");
+    }
+  }
   if (req.method !== "POST" || req.url !== "/send") return void res.writeHead(404).end();
   if (cfg.sendApiToken.length < 24 || req.headers.authorization !== `Bearer ${cfg.sendApiToken}`) return void res.writeHead(401).end();
   let body = "";
@@ -158,6 +229,8 @@ createServer(async (req, res) => {
     res.writeHead(400).end("JSON inválido");
   }
 }).listen(cfg.port, () => log(`http na porta ${cfg.port}`));
+
+startRoutines({ store, cfg, agent, log, send: (jid, text) => sendWithTyping(jid, text) });
 
 connect().catch((e) => {
   log("falha ao iniciar", e?.message);
