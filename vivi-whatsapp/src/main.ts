@@ -158,6 +158,12 @@ async function connect(): Promise<void> {
       const me = sock!.user;
       bot = { pn: digits((me?.id ?? "").split(":")[0].split("@")[0]) || cfg.phoneNumber, lid: (me?.lid ?? "").split(":")[0].split("@")[0] };
       log(`conectado (modo ${cfg.mode})`);
+      // Aviso único no grupo da liga: ANNOUNCE_ID novo + ANNOUNCE_TEXT (use \n para quebrar linha).
+      const annId = process.env.ANNOUNCE_ID?.trim();
+      const annText = process.env.ANNOUNCE_TEXT?.replace(/\\n/g, "\n").trim();
+      if (cfg.mode === "live" && cfg.tradingGroup && annId && annText && store.claimJob(`announce-${annId}`)) {
+        setTimeout(() => sendWithTyping(cfg.tradingGroup, annText).then(() => log("aviso enviado no grupo")).catch((e) => log("aviso falhou", e?.message)), 5000);
+      }
       const groups = await sock!.groupFetchAllParticipating().catch(() => ({}));
       for (const g of Object.values(groups) as any[]) {
         log(`grupo: ${g.subject} -> ${g.id}${cfg.allowedGroups.has(g.id) ? " (permitido)" : ""}`);
