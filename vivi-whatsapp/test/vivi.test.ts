@@ -46,7 +46,7 @@ test("lê mensagem de grupo com LID, menção e número real", () => {
     pushName: "Ana",
     message: { extendedTextMessage: { text: "@111222333 quanto tá o dólar?", contextInfo: { mentionedJid: ["111222333@lid"] } } },
   };
-  assert.deepEqual(extractIncoming(raw, bot), { chatId: GROUP, isGroup: true, senderNumber: "5511888888888", senderName: "Ana", text: "@111222333 quanto tá o dólar?", fromMe: false, mentionsBot: true });
+  assert.deepEqual(extractIncoming(raw, bot), { chatId: GROUP, isGroup: true, senderNumber: "5511888888888", senderId: "5511888888888", senderName: "Ana", text: "@111222333 quanto tá o dólar?", fromMe: false, mentionsBot: true });
   const reply: any = { key: { remoteJid: GROUP, participant: "5511888888888@s.whatsapp.net" }, message: { extendedTextMessage: { text: "e agora?", contextInfo: { participant: "5511927504724@s.whatsapp.net" } } } };
   assert.equal(extractIncoming(reply, bot)?.mentionsBot, true);
   assert.equal(extractIncoming({ key: { remoteJid: "status@broadcast" } } as any, bot), null);

@@ -40,6 +40,7 @@ export function extractIncoming(msg: proto.IWebMessageInfo & { key: any }, bot: 
     chatId,
     isGroup,
     senderNumber,
+    senderId: senderNumber || userPart(senderJid),
     senderName: msg.pushName ?? undefined,
     text,
     fromMe: !!key.fromMe,

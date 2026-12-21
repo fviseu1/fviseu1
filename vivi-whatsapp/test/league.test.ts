@@ -46,12 +46,14 @@ test("Yahoo: pregão e after-market", () => {
 
 test("participantes e quem é quem", () => {
   const ps = parseParticipants("Felipe Viseu:5511999734167;Ed Safdie;Felipe Rosset;Tom Barbosa");
-  assert.deepEqual(ps[0], { name: "Felipe Viseu", numbers: ["5511999734167"] });
+  assert.deepEqual(ps[0], { name: "Felipe Viseu", aliases: [], numbers: ["5511999734167"] });
   assert.equal(resolveTrader(ps, "5511999734167", "Lipe"), "Felipe Viseu");
   assert.equal(resolveTrader(ps, "5511000000000", "Felipe"), null); // dois Felipes: pergunta
   assert.equal(resolveTrader(ps, undefined, "Felipe Rosset"), "Felipe Rosset");
   assert.equal(resolveTrader(ps, undefined, "Ed"), "Ed Safdie");
   assert.equal(resolveTrader(ps, undefined, "Tom barbosa"), "Tom Barbosa");
+  const ps2 = parseParticipants("Tom Barbosa|Antonio Barbosa;Ed Safdie");
+  assert.equal(resolveTrader(ps2, undefined, "Antonio Barbosa"), "Tom Barbosa");
 });
 
 test("carteira: caixa em reais, ativo em dólar e resultado realizado", () => {
@@ -152,4 +154,17 @@ test("estrutura importada: nova marca e encerramento", () => {
   assert.equal(b.holdings.some((h) => h.id === "gold-dig"), false);
   assert.ok(Math.abs(b.cash - (800_924.58 - 1_000)) < 1e-6);
   assert.ok(Math.abs(b.realized - (46_555.24 + (-1_000 - 26_822.77))) < 1e-6);
+});
+
+test("combinados e quem é quem ficam gravados", async () => {
+  const { Store } = await import("../src/db.ts");
+  const s = new Store(":memory:");
+  s.linkSender("123lid", "Tom Barbosa");
+  assert.equal(s.traderFor("123lid"), "Tom Barbosa");
+  s.addNote("Tom Barbosa", "nvda", "stop 7% abaixo da máxima");
+  const n2 = s.addNote("Tom Barbosa", "nvda", "stop 8% abaixo da máxima");
+  s.addNote(null, null, "temporada 2027 começa 4/1");
+  assert.deepEqual(s.notes("Tom Barbosa").map((n) => n.text), ["stop 8% abaixo da máxima", "temporada 2027 começa 4/1"]);
+  assert.equal(s.notes("Ed Safdie").length, 1);
+  assert.ok(s.removeNote(n2.id));
 });

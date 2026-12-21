@@ -49,6 +49,15 @@ export interface Adjustment {
   created_at: number;
 }
 
+export interface NoteRow {
+  id: number;
+  trader: string | null; // null = vale para o grupo todo
+  holding_id: string | null;
+  text: string;
+  active: number;
+  created_at: number;
+}
+
 export interface UsageRow {
   kind: string; // reply | rotina
   model: string;
@@ -84,6 +93,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS adjustments (id INTEGER PRIMARY KEY AUTOINCREMENT, trader TEXT NOT NULL, holding_id TEXT NOT NULL, type TEXT NOT NULL CHECK (type IN ('mark','close')), value_brl REAL NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS jobs_done (job TEXT PRIMARY KEY, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS usage (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, model TEXT NOT NULL, input INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL, output INTEGER NOT NULL, searches INTEGER NOT NULL, cost_usd REAL NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS identities (sender_id TEXT PRIMARY KEY, trader TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, trader TEXT, holding_id TEXT, text TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS outbound (id INTEGER PRIMARY KEY AUTOINCREMENT, to_number TEXT NOT NULL, created_at INTEGER NOT NULL);
     `);
   }
@@ -121,6 +132,33 @@ export class Store {
   usageSince(since: number): { replies: number; cost_usd: number } {
     const r = this.db.prepare("SELECT COUNT(CASE WHEN kind = 'reply' THEN 1 END) AS n, COALESCE(SUM(cost_usd), 0) AS c FROM usage WHERE created_at >= ?").get(since) as { n: number; c: number };
     return { replies: r.n, cost_usd: r.c };
+  }
+
+  /** Quem é quem: id do WhatsApp (número ou LID) -> participante da liga. */
+  traderFor(senderId: string): string | null {
+    if (!senderId) return null;
+    return (this.db.prepare("SELECT trader FROM identities WHERE sender_id = ?").get(senderId) as { trader: string } | undefined)?.trader ?? null;
+  }
+
+  linkSender(senderId: string, trader: string): void {
+    if (!senderId) return;
+    this.db.prepare("INSERT INTO identities (sender_id, trader, at) VALUES (?, ?, ?) ON CONFLICT (sender_id) DO UPDATE SET trader = excluded.trader, at = excluded.at").run(senderId, trader, Date.now());
+  }
+
+  /** Combinados que a Vivi precisa lembrar (stops, regras, preferências). holding_id liga a nota a uma posição. */
+  addNote(trader: string | null, holdingId: string | null, text: string): NoteRow {
+    if (holdingId) this.db.prepare("UPDATE notes SET active = 0 WHERE trader IS ? AND holding_id = ? AND active = 1").run(trader, holdingId);
+    const r = this.db.prepare("INSERT INTO notes (trader, holding_id, text, created_at) VALUES (?, ?, ?, ?)").run(trader, holdingId, text, Date.now());
+    return this.db.prepare("SELECT * FROM notes WHERE id = ?").get(Number(r.lastInsertRowid)) as unknown as NoteRow;
+  }
+
+  removeNote(id: number): boolean {
+    return Number(this.db.prepare("UPDATE notes SET active = 0 WHERE id = ? AND active = 1").run(id).changes) > 0;
+  }
+
+  notes(trader?: string | null): NoteRow[] {
+    const rows = this.db.prepare("SELECT * FROM notes WHERE active = 1 ORDER BY id").all() as unknown as NoteRow[];
+    return trader === undefined ? rows : rows.filter((n) => n.trader === trader || n.trader === null);
   }
 
   logOutbound(toNumber: string): void {

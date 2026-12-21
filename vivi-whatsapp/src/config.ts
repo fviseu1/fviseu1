@@ -41,7 +41,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     sendApiToken: env.SEND_API_TOKEN ?? "",
     port: Number(env.PORT) || 8080,
     maxOutboundPerDay: Number(env.MAX_OUTBOUND_PER_DAY) || 20,
-    participants: parseParticipants(env.PARTICIPANTS ?? "Felipe Viseu;Ed Safdie;Felipe Rosset;Tom Barbosa"),
+    participants: parseParticipants(env.PARTICIPANTS ?? "Felipe Viseu;Ed Safdie|Edmond Safdie|Edmond;Felipe Rosset;Tom Barbosa|Antonio Barbosa|Antonio"),
     tradingGroup: (env.TRADING_GROUP ?? "").trim().toLowerCase(),
     initialCash: Number(env.INITIAL_CASH) || 1_000_000,
     publicUrl: (env.PUBLIC_URL ?? (env.RAILWAY_PUBLIC_DOMAIN ? `https://${env.RAILWAY_PUBLIC_DOMAIN}` : "")).replace(/\/$/, ""),

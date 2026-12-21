@@ -7,6 +7,7 @@ export interface Incoming {
   chatId: string; // grupo (@g.us) ou conversa privada
   isGroup: boolean;
   senderNumber: string; // só dígitos; vazio se não deu para descobrir
+  senderId?: string; // id estável de quem mandou (número ou LID), para lembrar quem é quem
   senderName?: string;
   text: string;
   fromMe: boolean;

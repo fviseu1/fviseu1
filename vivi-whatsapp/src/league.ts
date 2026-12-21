@@ -8,6 +8,7 @@ import { fxToBrl, getAssetQuote, isFractional, multiplierFor, type AssetQuote } 
 
 export interface Participant {
   name: string;
+  aliases?: string[]; // outros nomes de perfil no WhatsApp (ex.: "Antonio Barbosa" para o Tom)
   numbers: string[]; // telefones (só dígitos) que identificam a pessoa, se conhecidos
 }
 
@@ -18,8 +19,9 @@ export function parseParticipants(v: string | undefined): Participant[] {
     .map((s) => s.trim())
     .filter(Boolean)
     .map((s) => {
-      const [name, nums = ""] = s.split(":");
-      return { name: name.trim(), numbers: nums.split(",").map((n) => n.replace(/\D/g, "")).filter(Boolean) };
+      const [names, nums = ""] = s.split(":");
+      const [name, ...aliases] = names.split("|").map((n) => n.trim()).filter(Boolean);
+      return { name, aliases, numbers: nums.split(",").map((n) => n.replace(/\D/g, "")).filter(Boolean) };
     });
 }
 
@@ -33,7 +35,7 @@ export function resolveTrader(ps: Participant[], senderNumber: string | undefine
   }
   const n = fold(senderName ?? "");
   if (!n) return null;
-  const exact = ps.filter((p) => fold(p.name) === n);
+  const exact = ps.filter((p) => fold(p.name) === n || (p.aliases ?? []).some((a) => fold(a) === n));
   if (exact.length === 1) return exact[0].name;
   const words = n.split(/\s+/);
   const loose = ps.filter((p) => words.every((w) => fold(p.name).split(/\s+/).some((pw) => pw.startsWith(w) || (pw.length >= 2 && w.startsWith(pw)))));
@@ -88,7 +90,14 @@ export function loadStart(name = process.env.LEAGUE_START ?? "veft-start"): Leag
 
 /** Tudo que a liga sabe, num lugar só. */
 export function storeBooks(store: Store, participants: string[], initialCash: number, start: LeagueStart | null): Map<string, Book> {
-  return buildBooks(store.leagueTrades(), participants, initialCash, start, store.adjustments());
+  const books = buildBooks(store.leagueTrades(), participants, initialCash, start, store.adjustments());
+  // combinado mais recente de cada posição (stop, regra) substitui a nota importada
+  for (const n of store.notes()) {
+    if (!n.trader || !n.holding_id) continue;
+    const h = books.get(n.trader)?.holdings.find((x) => x.id === n.holding_id);
+    if (h) h.note = n.text;
+  }
+  return books;
 }
 
 /** Monta caixa e posições: ponto de partida + trades (preço médio; vendas realizam contra o custo médio em reais). */

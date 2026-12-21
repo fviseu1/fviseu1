@@ -53,6 +53,34 @@ const portfolioTool: Tool = {
   input_schema: { type: "object", properties: { trader: { type: ["string", "null"] } }, required: ["trader"], additionalProperties: false },
   strict: true,
 };
+const linkTool = (names: string[]): Tool => ({
+  name: "link_sender",
+  description: "Grava de vez que a pessoa que está falando agora é o participante indicado. Use só quando ela disser claramente quem é (ex.: 'sou o Tom'). Depois disso ela é reconhecida sempre.",
+  input_schema: { type: "object", properties: { trader: { type: "string", enum: names } }, required: ["trader"], additionalProperties: false },
+  strict: true,
+});
+const noteTool = (names: string[]): Tool => ({
+  name: "save_note",
+  description:
+    "Guarda um combinado para lembrar sempre: stop, regra de saída, preferência, acordo do grupo. trader null vale para o grupo todo. holding_id liga a nota a uma posição (ex.: o stop do NVDA) e substitui a nota anterior dessa posição. Escreva a regra completa, com números e data.",
+  input_schema: {
+    type: "object",
+    properties: {
+      trader: { type: ["string", "null"], description: `um de: ${names.join(", ")}; ou null para o grupo` },
+      holding_id: { type: ["string", "null"], description: "id da posição, como em get_portfolio, ou null" },
+      text: { type: "string" },
+    },
+    required: ["trader", "holding_id", "text"],
+    additionalProperties: false,
+  },
+  strict: true,
+});
+const forgetTool: Tool = {
+  name: "remove_note",
+  description: "Apaga um combinado que deixou de valer, pelo id mostrado na lista de combinados.",
+  input_schema: { type: "object", properties: { id: { type: "integer" } }, required: ["id"], additionalProperties: false },
+  strict: true,
+};
 const structureTool = (names: string[]): Tool => ({
   name: "update_structure",
   description:
@@ -103,6 +131,7 @@ export interface TurnContext {
   chatId: string;
   senderName: string;
   trader: string | null; // participante identificado pelo número/nome; null se não deu pra saber
+  senderId?: string; // id do WhatsApp de quem falou, para gravar quem é quem
   onWorking?: () => Promise<void>; // avisa "Checando" na primeira consulta
   canSend: boolean; // só o dono, no privado
   sendMessage: (toNumber: string, text: string) => Promise<string>;
@@ -178,6 +207,22 @@ export class Agent {
         const f = input.trader ? books.filter((b) => b.trader.toLowerCase().includes(String(input.trader).toLowerCase())) : books;
         return JSON.stringify({ ranking: books.map((b, i) => `${i + 1}. ${b.trader}`), carteiras: f, dashboard: this.cfg.publicUrl ? `${this.cfg.publicUrl}/` : null });
       }
+      case "link_sender": {
+        const trader = String(input.trader);
+        if (!this.names.includes(trader)) return `${trader} não é participante.`;
+        if (!ctx.senderId) return "Não consegui identificar o número de quem falou.";
+        this.store.linkSender(ctx.senderId, trader);
+        ctx.trader = trader;
+        return `Pronto: essa pessoa é ${trader} daqui em diante.`;
+      }
+      case "save_note": {
+        const trader = input.trader == null ? null : this.checkTrader(input, ctx);
+        const n = this.store.addNote(trader, input.holding_id ?? null, String(input.text));
+        return `Combinado #${n.id} guardado.`;
+      }
+      case "remove_note": {
+        return this.store.removeNote(Number(input.id)) ? "Combinado apagado." : "Não achei esse combinado.";
+      }
       case "send_whatsapp_message": {
         if (!ctx.canSend) return "Sem permissão para enviar mensagens.";
         return ctx.sendMessage(digits(String(input.to_number)), String(input.text));
@@ -198,11 +243,15 @@ export class Agent {
     }
     while (messages.length && messages[0].role !== "user") messages.shift();
     const last = messages.at(-1);
+    const notes = this.store.notes(ctx.trader ?? null);
+    const memo = notes.length
+      ? `Combinados guardados (${ctx.trader ? `de ${ctx.trader} e do grupo` : "do grupo"}):\n${notes.map((n) => `#${n.id} ${n.trader ?? "Grupo"}${n.holding_id ? ` [${n.holding_id}]` : ""}: ${n.text}`).join("\n")}`
+      : "Nenhum combinado guardado para essa pessoa ainda (veja também as notas das posições em get_portfolio).";
     const who = ctx.trader ? `Quem te chamou agora: ${ctx.trader} (carteira ${ctx.trader} na liga).` : `Quem te chamou agora: ${ctx.senderName} (não identificado como participante da liga).`;
-    if (last && typeof last.content === "string") last.content += `\n\n${who}\n${nowLine(new Date())}`;
+    if (last && typeof last.content === "string") last.content += `\n\n${who}\n${memo}\n${nowLine(new Date())}`;
 
     const tools = [
-      quoteTool, proposeTool(this.names), confirmTool(this.names), cancelTool(this.names), structureTool(this.names), portfolioTool, webSearchTool,
+      quoteTool, proposeTool(this.names), confirmTool(this.names), cancelTool(this.names), structureTool(this.names), portfolioTool, linkTool(this.names), noteTool(this.names), forgetTool, webSearchTool,
       ...(ctx.canSend ? [sendTool] : []),
     ];
     return this.loop(messages, tools, ctx);
@@ -211,7 +260,9 @@ export class Agent {
   /** Texto para as rotinas (resumo de mercado, agenda da semana). Sem trades nem envios. */
   async compose(task: string): Promise<string> {
     const ctx: TurnContext = { chatId: "rotina", senderName: "rotina", trader: null, canSend: false, sendMessage: async () => "" };
-    return this.loop([{ role: "user", content: `${task}\n\n${nowLine(new Date())}` }], [quoteTool, portfolioTool, webSearchTool], ctx, 10, "rotina");
+    const notes = this.store.notes();
+    const memo = notes.length ? `\n\nCombinados guardados (se algum stop tiver sido atingido, avise o dono no texto):\n${notes.map((n) => `#${n.id} ${n.trader ?? "Grupo"}${n.holding_id ? ` [${n.holding_id}]` : ""}: ${n.text}`).join("\n")}` : "";
+    return this.loop([{ role: "user", content: `${task}${memo}\n\n${nowLine(new Date())}` }], [quoteTool, portfolioTool, webSearchTool], ctx, 10, "rotina");
   }
 
   private async loop(messages: MessageParam[], tools: Tool[], ctx: TurnContext, maxRounds = 8, kind = "reply"): Promise<string> {

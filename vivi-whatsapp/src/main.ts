@@ -23,6 +23,8 @@ if (start) {
   const seed = { ...(start.history ?? {}), [start.date]: start.totals };
   for (const [day, totals] of Object.entries(seed)) for (const [trader, total] of Object.entries(totals)) if (!have.has(`${day}|${trader}`)) store.saveSnapshot(day, trader, total);
 }
+// combinado que o Tom fez no grupo antes da memória existir (21/12)
+if (store.claimJob("seed-tom-stop-2026-12-21")) store.addNote("Tom Barbosa", null, "Regra de stop do Tom (combinada no grupo em 21/12): stop móvel 7% abaixo da máxima desde a compra, nunca abaixo de 93% do preço de compra. Vale para as ações dele; atingiu, propor a venda para ele confirmar.");
 const agent = new Agent(store, cfg, start);
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
@@ -60,7 +62,11 @@ async function sendToNumber(toNumber: string, text: string): Promise<string> {
 async function handle(raw: any): Promise<void> {
   const m = extractIncoming(raw, bot);
   if (!m) return;
-  const trader = resolveTrader(cfg.participants, m.senderNumber, m.senderName);
+  let trader = store.traderFor(m.senderId ?? "");
+  if (!trader) {
+    trader = resolveTrader(cfg.participants, m.senderNumber, m.senderName);
+    if (trader && m.senderId) store.linkSender(m.senderId, trader); // aprende quem é quem uma vez e não esquece
+  }
   const name = trader ?? (m.senderName?.trim() || (m.senderNumber ? `+${m.senderNumber}` : "Alguém"));
   const quote = m.quotedText ? ` [respondendo a ${m.quotedFromBot ? "você (Vivi)" : "uma mensagem"}: "${m.quotedText.slice(0, 300)}"]` : "";
   const line = `${name}: ${cleanMentions(m.text, bot, cfg.botName)}${quote}`;
@@ -95,6 +101,7 @@ async function handle(raw: any): Promise<void> {
     const reply = await agent.reply({
       chatId: m.chatId,
       senderName: name,
+      senderId: m.senderId ?? "",
       trader,
       onWorking: () => sendWithTyping(m.chatId, "Checando 👀"),
       canSend: !m.isGroup && isOwner(cfg, m.senderNumber),
