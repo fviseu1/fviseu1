@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VEFT Investing · Carteiras</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f6f6f4; --surface-1: #ffffff; --line: #e4e4e0; --grid: #ececea;
+  --text-primary: #191919; --text-secondary: #666666;
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+  --good: #0a7d24; --bad: #c8302f;
+}
+@media (max-width: 520px) { .tile .total { font-size: 17px; } .tile { padding: 12px; font-size: 13px; } .tiles { gap: 8px; } }
+@media (prefers-color-scheme: dark) {
+  .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --line: #2c2c2c; --grid: #262626;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --good: #2fbf55; --bad: #f06a6a;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh; padding: 20px 16px 48px; }
+main { max-width: 1040px; margin: 0 auto; }
+header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+h2 { font-size: 15px; margin: 0 0 12px; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.muted { color: var(--text-secondary); font-size: 13px; }
+.card { background: var(--surface-1); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile { background: var(--surface-1); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; position: relative; }
+.tile .who { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.tile .total { font-size: 24px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.tile .rank { position: absolute; right: 14px; top: 12px; font-size: 13px; color: var(--text-secondary); }
+.up { color: var(--good); } .down { color: var(--bad); }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 8px; font-size: 13px; color: var(--text-secondary); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chart-wrap { position: relative; }
+svg text { fill: var(--text-secondary); font-size: 12px; }
+.tip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.12); display: none; white-space: nowrap; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+th, td { text-align: right; padding: 7px 8px; border-bottom: 1px solid var(--grid); }
+th:first-child, td:first-child, .t { text-align: left; }
+th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
+details summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
+details summary .muted { font-weight: 400; }
+.scroll { overflow-x: auto; }
+.empty { color: var(--text-secondary); padding: 24px 0; text-align: center; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<main>
+  <header>
+    <h1>VEFT Investing</h1>
+    <div class="muted" id="updated">Carregando…</div>
+  </header>
+  <section class="tiles" id="tiles"></section>
+  <section class="card">
+    <h2>Evolução das carteiras</h2>
+    <div class="legend" id="legend"></div>
+    <div class="chart-wrap" id="chart"></div>
+    <details><summary class="muted">Ver como tabela</summary><div class="scroll" id="chart-table"></div></details>
+  </section>
+  <section class="card">
+    <h2>Carteiras</h2>
+    <div id="books"></div>
+  </section>
+  <section class="card">
+    <h2>Últimas operações</h2>
+    <div class="scroll" id="trades"></div>
+  </section>
+  <p class="muted">Simulação entre amigos, com dinheiro imaginário. Cotações do Yahoo Finance, que podem ter atraso.</p>
+</main>
+</div>
+<script>
+const COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--text-secondary)"];
+const brl = (v) => v == null ? "–" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+const num = (v, d = 2) => v == null ? "–" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (v) => v == null ? "–" : `${v >= 0 ? "▲ +" : "▼ "}${num(v)}%`;
+const cls = (v) => v == null ? "" : v >= 0 ? "up" : "down";
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtDay = (d) => d.slice(8, 10) + "/" + d.slice(5, 7);
+
+async function load() {
+  const res = await fetch("api/dash");
+  const data = await res.json();
+  const color = {};
+  data.participants.forEach((p, i) => (color[p] = COLORS[Math.min(i, COLORS.length - 1)]));
+  document.getElementById("updated").textContent = "Atualizado " + new Date(data.updatedAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+
+  document.getElementById("tiles").innerHTML = data.books.map((b, i) => `
+    <div class="tile">
+      <div class="rank">${i + 1}º</div>
+      <div class="who"><span class="swatch" style="background:${color[b.trader]}"></span>${esc(b.trader)}</div>
+      <div class="total">${brl(b.total)}</div>
+      <div class="${cls(b.returnPct)}">${pct(b.returnPct)} <span class="muted">desde o início</span></div>
+      <div class="muted">Caixa ${brl(b.cash)} · ${b.holdings.length} ativo${b.holdings.length === 1 ? "" : "s"}</div>
+    </div>`).join("");
+
+  document.getElementById("legend").innerHTML = data.participants.map((p) => `<span><span class="swatch" style="background:${color[p]}"></span>${esc(p)}</span>`).join("");
+  drawChart(data, color);
+
+  document.getElementById("books").innerHTML = data.books.map((b) => `
+    <details ${data.books.length <= 2 ? "open" : ""}>
+      <summary><span class="swatch" style="display:inline-block;background:${color[b.trader]}"></span> ${esc(b.trader)} <span class="muted">· ${brl(b.total)} · realizado ${brl(b.realized)}</span></summary>
+      ${b.holdings.length ? `<div class="scroll"><table>
+        <tr><th>Ativo</th><th>Qtd</th><th>Preço médio</th><th>Preço</th><th>Dia</th><th>Valor (R$)</th><th>Resultado</th></tr>
+        ${b.holdings.map((h) => `<tr>
+          <td>${esc(h.symbol.replace(".SA", ""))}<div class="muted">${esc(h.name)}</div></td>
+          <td>${num(h.qty, h.qty % 1 ? 4 : 0)}</td>
+          <td>${h.currency} ${num(h.avgPrice)}</td>
+          <td>${h.price == null ? "–" : h.currency + " " + num(h.price)}</td>
+          <td class="${cls(h.dayPct)}">${pct(h.dayPct)}</td>
+          <td>${brl(h.valueBrl)}</td>
+          <td class="${cls(h.pnlBrl)}">${brl(h.pnlBrl)} <span class="muted">${h.pnlPct == null ? "" : "(" + num(h.pnlPct, 1) + "%)"}</span></td>
+        </tr>`).join("")}
+        <tr><td>Caixa</td><td></td><td></td><td></td><td></td><td>${brl(b.cash)}</td><td></td></tr>
+      </table></div>` : `<div class="empty">Tudo em caixa (${brl(b.cash)}).</div>`}
+    </details>`).join("");
+
+  document.getElementById("trades").innerHTML = data.trades.length ? `<table>
+    <tr><th>Quando</th><th class="t">Quem</th><th class="t">Operação</th><th>Qtd</th><th>Preço</th><th>Total (R$)</th></tr>
+    ${data.trades.map((t) => `<tr>
+      <td>${new Date(t.created_at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td>
+      <td class="t">${esc(t.trader)}</td>
+      <td class="t">${t.side === "buy" ? "Compra" : "Venda"} ${esc(t.symbol.replace(".SA", ""))}${t.session !== "pregão" ? ` <span class="muted">(${esc(t.session)})</span>` : ""}</td>
+      <td>${num(t.qty, t.qty % 1 ? 4 : 0)}</td>
+      <td>${t.currency} ${num(t.price)}</td>
+      <td>${brl(t.qty * t.price * t.fx)}</td>
+    </tr>`).join("")}</table>` : `<div class="empty">Nenhuma operação ainda.</div>`;
+}
+
+function drawChart(data, color) {
+  const el = document.getElementById("chart");
+  const days = [...new Set(data.history.map((h) => h.day))].sort();
+  const series = data.participants.map((p) => ({ p, pts: days.map((d) => data.history.find((h) => h.day === d && h.trader === p)?.total ?? null) }));
+  document.getElementById("chart-table").innerHTML = `<table><tr><th>Dia</th>${data.participants.map((p) => `<th>${esc(p)}</th>`).join("")}</tr>
+    ${days.map((d, i) => `<tr><td>${fmtDay(d)}</td>${series.map((s) => `<td>${brl(s.pts[i])}</td>`).join("")}</tr>`).join("")}</table>`;
+  if (days.length < 2) { el.innerHTML = `<div class="empty">O gráfico aparece a partir do segundo dia de histórico (fechamento às 19h).</div>`; return; }
+
+  const W = Math.max(320, el.clientWidth), H = 280, m = { l: 74, r: 104, t: 12, b: 28 };
+  const vals = series.flatMap((s) => s.pts).filter((v) => v != null).concat([data.initialCash]);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = Math.max((hi - lo) * 0.1, data.initialCash * 0.005); lo -= pad; hi += pad;
+  const x = (i) => m.l + (i / (days.length - 1)) * (W - m.l - m.r);
+  const y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
+  const ticks = 4, grid = [];
+  for (let k = 0; k <= ticks; k++) { const v = lo + (k / ticks) * (hi - lo); grid.push(`<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${(v / 1e6).toLocaleString("pt-BR", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} mi</text>`); }
+  const step = Math.ceil(days.length / Math.max(2, Math.floor((W - m.l - m.r) / 56)));
+  const xl = days.map((d, i) => (i % step === 0 || i === days.length - 1) ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${fmtDay(d)}</text>` : "").join("");
+  const base = `<line x1="${m.l}" x2="${W - m.r}" y1="${y(data.initialCash)}" y2="${y(data.initialCash)}" stroke="var(--text-secondary)" stroke-dasharray="3 4" opacity=".6"/>`;
+  const lines = series.map((s) => {
+    const d = s.pts.map((v, i) => v == null ? "" : `${i === 0 || s.pts[i - 1] == null ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+    return `<path d="${d}" fill="none" stroke="${color[s.p]}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  }).join("");
+  // rótulos no fim das linhas, afastados para não encostarem
+  const ends = series.map((s) => ({ p: s.p, v: s.pts.filter((v) => v != null).at(-1) })).filter((e) => e.v != null).map((e) => ({ ...e, y: y(e.v) })).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 15) ends[i].y = ends[i - 1].y + 15;
+  const labels = ends.map((e) => `<text x="${W - m.r + 8}" y="${e.y + 4}" style="fill:var(--text-primary)">${esc(e.p.split(" ")[0] + " " + (e.p.split(" ")[1] || "").slice(0, 1) + ".")}</text>`).join("");
+  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Evolução do valor das carteiras">${grid.join("")}${base}${xl}${lines}${labels}
+    <line id="cross" y1="${m.t}" y2="${H - m.b}" stroke="var(--text-secondary)" opacity="0"/>
+    ${series.map((s, k) => `<circle id="dot${k}" r="4" fill="${color[s.p]}" stroke="var(--surface-1)" stroke-width="2" opacity="0"/>`).join("")}
+    <rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent" id="hit"/></svg><div class="tip" id="tip"></div>`;
+  const tip = document.getElementById("tip"), cross = document.getElementById("cross"), hit = document.getElementById("hit");
+  const move = (ev) => {
+    const r = hit.getBoundingClientRect();
+    const i = Math.max(0, Math.min(days.length - 1, Math.round(((ev.clientX - r.left) / r.width) * (days.length - 1))));
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("opacity", ".5");
+    series.forEach((s, k) => { const c = document.getElementById("dot" + k); if (s.pts[i] == null) c.setAttribute("opacity", 0); else { c.setAttribute("cx", x(i)); c.setAttribute("cy", y(s.pts[i])); c.setAttribute("opacity", 1); } });
+    const rows = series.map((s) => ({ p: s.p, v: s.pts[i] })).filter((r) => r.v != null).sort((a, b) => b.v - a.v);
+    tip.innerHTML = `<b>${fmtDay(days[i])}</b><br>` + rows.map((r) => `<span class="swatch" style="display:inline-block;background:${color[r.p]}"></span> ${esc(r.p)}: ${brl(r.v)}`).join("<br>");
+    tip.style.display = "block";
+    const left = x(i) + 12 + tip.offsetWidth > W ? x(i) - tip.offsetWidth - 12 : x(i) + 12;
+    tip.style.left = left + "px"; tip.style.top = m.t + "px";
+  };
+  hit.addEventListener("pointermove", move);
+  hit.addEventListener("pointerleave", () => { tip.style.display = "none"; cross.setAttribute("opacity", 0); series.forEach((_, k) => document.getElementById("dot" + k).setAttribute("opacity", 0)); });
+}
+load().catch(() => (document.getElementById("updated").textContent = "Não consegui carregar os dados."));
+setInterval(() => load().catch(() => {}), 120000);
+</script>
+</body>
+</html>

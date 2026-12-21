@@ -10,10 +10,13 @@ import { digits, loadConfig } from "./config.ts";
 import { Store } from "./db.ts";
 import { cleanMentions, extractIncoming, type BotIds } from "./extract.ts";
 import { decide, isOwner } from "./gate.ts";
+import { resolveTrader } from "./league.ts";
+import { startRoutines } from "./routines.ts";
+import { dashData, dashHtml } from "./dash.ts";
 
 const cfg = loadConfig();
 const store = new Store(cfg.dataDir);
-const agent = new Agent(store, cfg.anthropicApiKey, cfg.claudeModel, cfg.botName);
+const agent = new Agent(store, cfg);
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
 let sock: WASocket | null = null;
@@ -50,7 +53,12 @@ async function sendToNumber(toNumber: string, text: string): Promise<string> {
 async function handle(raw: any): Promise<void> {
   const m = extractIncoming(raw, bot);
   if (!m) return;
-  const d = decide(cfg, m);
+  let d = decide(cfg, m);
+  // Resposta curta ("sim", "confirmo") de quem tem trade esperando confirmação vale mesmo sem chamar a Vivi.
+  if (d.action === "ignore" && d.reason === "not_called" && m.text.trim().length <= 40) {
+    const trader = resolveTrader(cfg.participants, m.senderNumber, m.senderName);
+    if (trader && store.hasPending(trader)) d = decide(cfg, { ...m, mentionsBot: true });
+  }
   if (d.action === "ignore") {
     if (d.reason !== "not_called" && d.reason !== "from_me") log("ignored", d.reason);
     return;
@@ -71,6 +79,8 @@ async function handle(raw: any): Promise<void> {
     const reply = await agent.reply({
       chatId: m.chatId,
       senderName: name,
+      trader: resolveTrader(cfg.participants, m.senderNumber, m.senderName),
+      onWorking: () => sendWithTyping(m.chatId, "Checando 👀"),
       canSend: !m.isGroup && isOwner(cfg, m.senderNumber),
       sendMessage: sendToNumber,
     });
@@ -182,6 +192,16 @@ async function connect(): Promise<void> {
 // Endpoint para outros apps (ex.: Instinct) pedirem envio: POST /send {"to":"5511...","text":"..."} com Authorization: Bearer <SEND_API_TOKEN>
 createServer(async (req, res) => {
   if (req.url === "/health") return void res.end("ok");
+  if (req.method === "GET" && (req.url === "/" || req.url === "/index.html")) {
+    return void res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" }).end(dashHtml);
+  }
+  if (req.method === "GET" && req.url === "/api/dash") {
+    try {
+      return void res.writeHead(200, { "content-type": "application/json", "cache-control": "no-cache" }).end(await dashData(store, cfg));
+    } catch (e) {
+      return void res.writeHead(500).end("erro");
+    }
+  }
   if (req.method !== "POST" || req.url !== "/send") return void res.writeHead(404).end();
   if (cfg.sendApiToken.length < 24 || req.headers.authorization !== `Bearer ${cfg.sendApiToken}`) return void res.writeHead(401).end();
   let body = "";
@@ -195,6 +215,8 @@ createServer(async (req, res) => {
     res.writeHead(400).end("JSON inválido");
   }
 }).listen(cfg.port, () => log(`http na porta ${cfg.port}`));
+
+startRoutines({ store, cfg, agent, log, send: (jid, text) => sendWithTyping(jid, text) });
 
 connect().catch((e) => {
   log("falha ao iniciar", e?.message);

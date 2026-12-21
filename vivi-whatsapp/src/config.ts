@@ -1,5 +1,7 @@
 // Configuração lida das variáveis de ambiente. Nada de senha neste arquivo.
 
+import { parseParticipants, type Participant } from "./league.ts";
+
 export type Mode = "simulate" | "live";
 
 export interface Config {
@@ -15,6 +17,10 @@ export interface Config {
   sendApiToken: string; // token do endpoint HTTP de envio (para o Instinct); vazio desliga
   port: number;
   maxOutboundPerDay: number; // teto de mensagens para números novos por dia
+  participants: Participant[]; // participantes da liga de paper trading
+  tradingGroup: string; // id do grupo da liga (VEFT Investing), onde saem as rotinas
+  initialCash: number; // caixa inicial de cada participante, em reais
+  publicUrl: string; // endereço público do serviço (para o link do dashboard)
 }
 
 const list = (v: string | undefined, normalize: (s: string) => string) =>
@@ -35,5 +41,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     sendApiToken: env.SEND_API_TOKEN ?? "",
     port: Number(env.PORT) || 8080,
     maxOutboundPerDay: Number(env.MAX_OUTBOUND_PER_DAY) || 20,
+    participants: parseParticipants(env.PARTICIPANTS ?? "Felipe Viseu;Ed Safdie;Felipe Rosset;Tom Barbosa"),
+    tradingGroup: (env.TRADING_GROUP ?? "").trim().toLowerCase(),
+    initialCash: Number(env.INITIAL_CASH) || 1_000_000,
+    publicUrl: (env.PUBLIC_URL ?? (env.RAILWAY_PUBLIC_DOMAIN ? `https://${env.RAILWAY_PUBLIC_DOMAIN}` : "")).replace(/\/$/, ""),
   };
 }

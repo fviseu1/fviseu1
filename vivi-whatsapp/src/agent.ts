@@ -2,42 +2,58 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import type { Store } from "./db.ts";
-import { getQuote } from "./quotes.ts";
-import { positions, unrealized } from "./trading.ts";
+import { buildBooks, markBooks, proposeTrade, type Proposal } from "./league.ts";
+import { fxToBrl, getAssetQuote } from "./market.ts";
 import { systemPrompt } from "./prompt.ts";
-import { digits } from "./config.ts";
+import { digits, type Config } from "./config.ts";
 
 type Tool = Anthropic.Beta.BetaTool;
 type MessageParam = Anthropic.Beta.BetaMessageParam;
 
 const quoteTool: Tool = {
   name: "get_quote",
-  description: "Cotação atual de um par de moedas ou cripto contra o real, ex.: USD-BRL, EUR-BRL, BTC-BRL. Aceita 'dólar', 'euro', 'bitcoin'.",
-  input_schema: { type: "object", properties: { pair: { type: "string" } }, required: ["pair"], additionalProperties: false },
+  description:
+    "Cotação real de ação (B3 ou EUA), ETF, índice, cripto ou câmbio. Tickers da B3 como PETR4, VALE3, BOVA11; EUA como AAPL, NVDA, SPY; cripto BTC-USD; câmbio USDBRL=X ou 'dólar'. Mostra a sessão (pregão, after-market, fechado) e o valor em reais.",
+  input_schema: { type: "object", properties: { symbol: { type: "string" } }, required: ["symbol"], additionalProperties: false },
   strict: true,
 };
-const tradeTool: Tool = {
-  name: "record_trade",
-  description: "Registra uma compra ou venda simulada de quem enviou a mensagem atual. Sem preço, usa a cotação atual (venda para compras, compra para vendas).",
+const proposeTool = (names: string[]): Tool => ({
+  name: "propose_trade",
+  description:
+    "Prepara uma compra ou venda na liga com a cotação real de agora e confere caixa/posição. NÃO registra: depois mostre o preço e peça para a pessoa confirmar. Informe quantity OU brl_amount (o outro null).",
   input_schema: {
     type: "object",
     properties: {
+      trader: { type: "string", enum: names, description: "dono da carteira: sempre quem pediu" },
       side: { type: "string", enum: ["buy", "sell"] },
-      pair: { type: "string", description: "ex.: USD-BRL" },
-      amount: { type: "number", description: "quantidade da moeda base, ex.: 1000 dólares" },
-      price: { type: ["number", "null"], description: "preço por unidade, ou null para usar a cotação atual" },
+      symbol: { type: "string" },
+      quantity: { type: ["number", "null"], description: "quantidade de ações/unidades" },
+      brl_amount: { type: ["number", "null"], description: "valor em reais a investir/vender" },
     },
-    required: ["side", "pair", "amount", "price"],
+    required: ["trader", "side", "symbol", "quantity", "brl_amount"],
     additionalProperties: false,
   },
   strict: true,
-};
+});
+const confirmTool = (names: string[]): Tool => ({
+  name: "confirm_trade",
+  description: "Registra a última proposta de trade da pessoa, só depois que ela confirmou o preço nesta conversa. Propostas valem 15 minutos.",
+  input_schema: { type: "object", properties: { trader: { type: "string", enum: names } }, required: ["trader"], additionalProperties: false },
+  strict: true,
+});
+const cancelTool = (names: string[]): Tool => ({
+  name: "cancel_trade",
+  description: "Descarta a proposta de trade pendente da pessoa.",
+  input_schema: { type: "object", properties: { trader: { type: "string", enum: names } }, required: ["trader"], additionalProperties: false },
+  strict: true,
+});
 const portfolioTool: Tool = {
   name: "get_portfolio",
-  description: "Posições em aberto e resultado (realizado e não realizado) da simulação neste chat. Filtra por nome se informado.",
+  description: "Carteiras da liga marcadas a mercado em reais: caixa, posições, resultado e ranking. trader null traz todos.",
   input_schema: { type: "object", properties: { trader: { type: ["string", "null"] } }, required: ["trader"], additionalProperties: false },
   strict: true,
 };
+const webSearchTool = { type: "web_search_20260318", name: "web_search", max_uses: 5 } as unknown as Tool;
 const sendTool: Tool = {
   name: "send_whatsapp_message",
   description: "Envia uma mensagem de WhatsApp do número da Vivi para outro número, a pedido do dono. Use só quando ele pedir explicitamente.",
@@ -53,6 +69,8 @@ const sendTool: Tool = {
 export interface TurnContext {
   chatId: string;
   senderName: string;
+  trader: string | null; // participante identificado pelo número/nome; null se não deu pra saber
+  onWorking?: () => Promise<void>; // avisa "Checando" na primeira consulta
   canSend: boolean; // só o dono, no privado
   sendMessage: (toNumber: string, text: string) => Promise<string>;
 }
@@ -60,43 +78,60 @@ export interface TurnContext {
 export class Agent {
   private client: Anthropic;
   private store: Store;
-  private model: string;
-  private botName: string;
-  constructor(store: Store, apiKey: string, model: string, botName: string) {
-    this.client = new Anthropic({ apiKey });
+  private cfg: Config;
+  private names: string[];
+  constructor(store: Store, cfg: Config) {
+    this.client = new Anthropic({ apiKey: cfg.anthropicApiKey });
     this.store = store;
-    this.model = model;
-    this.botName = botName;
+    this.cfg = cfg;
+    this.names = cfg.participants.map((p) => p.name);
+  }
+
+  private checkTrader(input: any, ctx: TurnContext): string {
+    const trader = String(input.trader);
+    if (!this.names.includes(trader)) throw new Error(`${trader} não é participante da liga.`);
+    if (ctx.trader && ctx.trader !== trader) throw new Error(`Só ${trader} pode operar a própria carteira; quem pediu foi ${ctx.trader}.`);
+    return trader;
   }
 
   private async runTool(name: string, input: any, ctx: TurnContext): Promise<string> {
     switch (name) {
       case "get_quote": {
-        const q = await getQuote(String(input.pair));
-        return JSON.stringify(q);
+        const q = await getAssetQuote(String(input.symbol));
+        const fx = await fxToBrl(q.currency).catch(() => null);
+        return JSON.stringify({ ...q, price_brl: fx ? q.price * fx : null });
       }
-      case "record_trade": {
-        const amount = Number(input.amount);
-        if (!(amount > 0)) return "Quantidade inválida.";
-        let price = input.price == null ? NaN : Number(input.price);
-        let pair = String(input.pair).toUpperCase();
-        if (!(price > 0)) {
-          const q = await getQuote(pair);
-          pair = q.pair;
-          price = input.side === "buy" ? q.ask : q.bid;
-        }
-        const t = this.store.addTrade({ chat_id: ctx.chatId, trader: ctx.senderName, side: input.side, pair, amount, price });
-        return JSON.stringify(t);
+      case "propose_trade": {
+        const trader = this.checkTrader(input, ctx);
+        const p = await proposeTrade(
+          this.store,
+          { trader, side: input.side, symbol: String(input.symbol), qty: input.quantity ?? null, brlAmount: input.brl_amount ?? null },
+          this.names,
+          this.cfg.initialCash,
+        );
+        this.store.setPending(trader, p);
+        return JSON.stringify({ status: "aguardando confirmação", ...p });
+      }
+      case "confirm_trade": {
+        const trader = this.checkTrader(input, ctx);
+        const row = this.store.takePending(trader);
+        if (!row) return "Não há proposta pendente (ou passou de 15 minutos). Cote de novo com propose_trade.";
+        const p = JSON.parse(row.data) as Proposal;
+        const t = this.store.addLeagueTrade({
+          trader, side: p.side, symbol: p.quote.symbol, name: p.quote.name, currency: p.quote.currency,
+          qty: p.qty, price: p.quote.price, fx: p.fx, session: p.quote.session, chat_id: ctx.chatId,
+        });
+        const book = buildBooks(this.store.leagueTrades(), this.names, this.cfg.initialCash).get(trader);
+        return JSON.stringify({ registrado: t, caixa_restante_brl: book?.cash });
+      }
+      case "cancel_trade": {
+        const trader = this.checkTrader(input, ctx);
+        return this.store.cancelPending(trader) ? "Proposta cancelada." : "Não havia proposta pendente.";
       }
       case "get_portfolio": {
-        const all = positions(this.store.trades(ctx.chatId)).filter((p) => !input.trader || p.trader.toLowerCase().includes(String(input.trader).toLowerCase()));
-        const out = [];
-        for (const p of all) {
-          let mark: number | null = null;
-          if (p.amount !== 0) mark = await getQuote(p.pair).then((q) => (p.amount > 0 ? q.bid : q.ask)).catch(() => null);
-          out.push({ ...p, mark, unrealized: mark == null ? null : unrealized(p, mark) });
-        }
-        return JSON.stringify(out);
+        const books = await markBooks(buildBooks(this.store.leagueTrades(), this.names, this.cfg.initialCash), this.cfg.initialCash);
+        const f = input.trader ? books.filter((b) => b.trader.toLowerCase().includes(String(input.trader).toLowerCase())) : books;
+        return JSON.stringify({ ranking: books.map((b, i) => `${i + 1}. ${b.trader}`), carteiras: f, dashboard: this.cfg.publicUrl ? `${this.cfg.publicUrl}/` : null });
       }
       case "send_whatsapp_message": {
         if (!ctx.canSend) return "Sem permissão para enviar mensagens.";
@@ -118,17 +153,31 @@ export class Agent {
     }
     while (messages.length && messages[0].role !== "user") messages.shift();
 
-    const tools = [quoteTool, tradeTool, portfolioTool, ...(ctx.canSend ? [sendTool] : [])];
-    for (let i = 0; i < 6; i++) {
+    const tools = [
+      quoteTool, proposeTool(this.names), confirmTool(this.names), cancelTool(this.names), portfolioTool, webSearchTool,
+      ...(ctx.canSend ? [sendTool] : []),
+    ];
+    return this.loop(messages, tools, ctx);
+  }
+
+  /** Texto para as rotinas (resumo de mercado, agenda da semana). Sem trades nem envios. */
+  async compose(task: string): Promise<string> {
+    const ctx: TurnContext = { chatId: "rotina", senderName: "rotina", trader: null, canSend: false, sendMessage: async () => "" };
+    return this.loop([{ role: "user", content: task }], [quoteTool, portfolioTool, webSearchTool], ctx, 10);
+  }
+
+  private async loop(messages: MessageParam[], tools: Tool[], ctx: TurnContext, maxRounds = 8): Promise<string> {
+    let warned = false;
+    for (let i = 0; i < maxRounds; i++) {
       const response = await this.client.beta.messages.create({
-        model: this.model,
+        model: this.cfg.claudeModel,
         max_tokens: 4000,
         output_config: { effort: "low" },
         cache_control: { type: "ephemeral" },
         // Se o modelo recusar por política, a API tenta num modelo reserva na mesma chamada.
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
-        system: systemPrompt(this.botName, new Date()),
+        system: systemPrompt(this.cfg, new Date()),
         tools,
         messages,
       });
@@ -142,6 +191,10 @@ export class Agent {
         return response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
       }
 
+      if (!warned && ctx.onWorking) {
+        warned = true;
+        await ctx.onWorking().catch(() => {});
+      }
       const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
       for (const call of calls) {
         try {
