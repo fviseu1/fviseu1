@@ -1,0 +1,23 @@
+name = "vizionapp"
+main = "src/index.ts"
+compatibility_date = "2025-12-01"
+
+# Static files are bundled into the Worker (src/static.ts).
+[[rules]]
+type = "Text"
+globs = ["**/*.html", "**/*.webmanifest", "**/*.svg"]
+fallthrough = false
+
+[[rules]]
+type = "Data"
+globs = ["**/*.png"]
+fallthrough = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "superapp"
+database_id = "3fde2d34-636b-4dce-8e34-d5a8b629c125"
+migrations_dir = "migrations"
+
+# Secret (never in this file): KEYS = "me:long-random,instant:long-random,muse:long-random"
+#   npx wrangler secret put KEYS

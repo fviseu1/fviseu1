@@ -1,0 +1,54 @@
+name: Deploy super app
+on:
+  push:
+    branches: [main]
+    paths: ["super-app/**", ".github/workflows/super-app-deploy.yml"]
+  workflow_dispatch:
+
+jobs:
+  # Deploy only once the Cloudflare secrets exist (until then Claude deploys through the Cloudflare connector).
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.c.outputs.ready }}
+    steps:
+      - id: c
+        env:
+          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: echo "ready=$([ -n "$T" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: check
+    if: needs.check.outputs.ready == 'yes'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: super-app
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: super-app/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Find or create the database, point wrangler.toml at it
+        run: |
+          ID=$(npx wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const db=JSON.parse(s).find(d=>d.name==="superapp");console.log(db?db.uuid:"")})')
+          if [ -z "$ID" ]; then
+            npx wrangler d1 create superapp
+            ID=$(npx wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).find(d=>d.name==="superapp").uuid))')
+          fi
+          sed -i "s/00000000-0000-0000-0000-000000000000/$ID/" wrangler.toml
+      - run: npx wrangler d1 migrations apply superapp --remote
+      - run: npx wrangler deploy
+      - name: Set the access keys
+        env:
+          KEYS: ${{ secrets.KEYS }}
+        if: ${{ env.KEYS != '' }}
+        run: printf '%s' "$KEYS" | npx wrangler secret put KEYS

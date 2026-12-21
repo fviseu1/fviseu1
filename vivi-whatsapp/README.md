@@ -1,0 +1,83 @@
+# Vivi no WhatsApp (linha Claro)
+
+A Vivi roda como um "aparelho conectado" da linha Claro (+55 11 92750-4724), igual ao WhatsApp Web.
+Ela responde nos grupos só quando alguém chama ("Vivi, ..." ou @Vivi, ou responde uma mensagem dela),
+registra as operações da simulação de trading com a cotação do momento, e manda mensagem para outros
+números só quando o dono pede no privado.
+
+> Atenção: é uma conexão **não oficial** (biblioteca Baileys). O WhatsApp pode banir a linha.
+> Por isso a linha é separada do seu número pessoal, e a Vivi tem limites de envio.
+
+## Passo a passo (sem precisar programar)
+
+### 1. Preparar a linha Claro (no celular)
+1. Instale o **WhatsApp Business** num celular com o eSIM da Claro e ative com o número 11 92750-4724.
+2. Coloque nome "Vivi" e uma foto. Use normalmente por alguns dias (conversas reais, sem spam).
+3. Adicione a Vivi nos grupos (amigos e família).
+
+### 2. Criar o servidor no Railway (fica ligado 24h, ~US$ 5/mês)
+1. Entre em https://railway.com e faça login com o GitHub.
+2. **New Project → Deploy from GitHub repo** → escolha `fviseu1/fviseu1`.
+3. No serviço criado: **Settings → Source → Root Directory** = `vivi-whatsapp`.
+4. **Settings → Volumes → Add Volume**, caminho `/data` (é onde fica o login do WhatsApp e o histórico).
+
+### 3. Colocar as configurações (aba **Variables** do serviço)
+Digite direto no Railway. Nunca mande chaves no chat.
+
+| Nome | Valor |
+|---|---|
+| `AGENT_MODE` | `simulate` (no começo) |
+| `VIVI_PHONE_NUMBER` | `5511927504724` |
+| `OWNER_NUMBERS` | seu WhatsApp pessoal, só números com 55 (ex.: `5511999998888`) |
+| `ALLOWED_SENDERS` | quem pode falar com a Vivi no privado (você), separados por vírgula |
+| `ALLOWED_GROUPS` | deixe vazio por enquanto (passo 5) |
+| `ANTHROPIC_API_KEY` | sua chave da Anthropic (console.anthropic.com → API keys) |
+| `SEND_API_TOKEN` | opcional, só para o Instinct pedir envios; uma senha longa (24+ caracteres) |
+
+### 4. Conectar a Vivi no WhatsApp
+1. No Railway, abra **Deployments → View logs**.
+2. Procure a linha `CÓDIGO DE PAREAMENTO: XXXX-XXXX`.
+3. No celular da linha Claro: WhatsApp Business → **⋮ → Aparelhos conectados → Conectar aparelho →
+   Conectar com número de telefone**, e digite o código. (O código vale poucos minutos; se vencer,
+   clique em **Restart** no Railway para gerar outro.)
+4. O log mostra `conectado (modo simulate)`.
+
+### 5. Escolher os grupos
+1. Logo depois de conectar, o log lista os grupos: `grupo: Nome do grupo -> 1203...@g.us`.
+2. Copie os ids dos grupos onde a Vivi deve responder para `ALLOWED_GROUPS`, separados por vírgula.
+3. O Railway reinicia sozinho (não precisa parear de novo).
+
+### 6. Testar no modo simulação
+Mande no grupo: `Vivi, quero comprar 100 dólares`. No log deve aparecer `simulate ok group`.
+Nesse modo ela **não responde, não chama a Anthropic e não grava nada**. Serve para conferir que só
+reage quando é chamada, e só nos grupos permitidos.
+
+### 7. Ligar de verdade
+Troque `AGENT_MODE` para `live`. Agora ela responde. Exemplos:
+- Grupo dos amigos: "Vivi, compra 1000 dólares pro João", "Vivi, como está a carteira?", "Vivi, cotação do euro".
+- Grupo da família: "Vivi, qual a capital da Austrália?"
+- No seu privado: "Vivi, manda pra 5511988887777: chego às 8".
+
+Para o Instinct pedir envios (opcional):
+```
+POST https://SEU-SERVICO.up.railway.app/send
+Authorization: Bearer <SEND_API_TOKEN>
+{"to": "5511988887777", "text": "mensagem"}
+```
+(Em Settings → Networking → Generate Domain você cria esse endereço.)
+
+## Limites de segurança
+- Grupos fora de `ALLOWED_GROUPS` e privados fora de `ALLOWED_SENDERS` são ignorados.
+- No máximo 60 respostas por hora e 20 mensagens por dia para outros números (`MAX_OUTBOUND_PER_DAY`).
+- Só os números em `OWNER_NUMBERS` podem pedir envio para outros números.
+- A simulação de trading é de brincadeira: nada de dinheiro real.
+- Os logs não mostram conteúdo das mensagens nem números.
+
+## Para desenvolvedores
+```
+npm install
+npm test          # testes
+npm run typecheck
+npm start         # precisa das variáveis acima
+```
+Cotações: AwesomeAPI (economia.awesomeapi.com.br), com reserva no PTAX do Banco Central para dólar.

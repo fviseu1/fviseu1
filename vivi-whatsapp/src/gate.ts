@@ -1,0 +1,41 @@
+// Portão de segurança: decide se uma mensagem recebida pode ser processada.
+// Nada passa daqui sem estar numa lista de permitidos e, nos grupos, sem chamar a Vivi.
+
+import type { Config } from "./config.ts";
+
+export interface Incoming {
+  chatId: string; // grupo (@g.us) ou conversa privada
+  isGroup: boolean;
+  senderNumber: string; // só dígitos; vazio se não deu para descobrir
+  senderName?: string;
+  text: string;
+  fromMe: boolean;
+  mentionsBot: boolean; // a Vivi foi marcada com @ ou alguém respondeu uma mensagem dela
+}
+
+export type Decision =
+  | { action: "ignore"; reason: string }
+  | { action: "simulate"; kind: "group" | "private" }
+  | { action: "live"; kind: "group" | "private" };
+
+/** "Vivi, ..." / "vivi ..." / "@Vivi ..." no começo da mensagem também chama a Vivi. */
+export function callsBot(text: string, botName: string): boolean {
+  const name = botName.toLowerCase();
+  const t = text.trim().toLowerCase().replace(/^@/, "");
+  return t === name || t.startsWith(name + " ") || t.startsWith(name + ",") || t.startsWith(name + ":") || t.startsWith(name + "!") || t.startsWith(name + "?");
+}
+
+export function decide(cfg: Config, m: Incoming): Decision {
+  if (m.fromMe) return { action: "ignore", reason: "from_me" };
+  if (!m.text.trim()) return { action: "ignore", reason: "no_text" };
+  if (cfg.mode === "live" && !cfg.anthropicApiKey) return { action: "ignore", reason: "missing_config" };
+  if (m.isGroup) {
+    if (!cfg.allowedGroups.has(m.chatId.toLowerCase())) return { action: "ignore", reason: "group_not_allowed" };
+    if (!m.mentionsBot && !callsBot(m.text, cfg.botName)) return { action: "ignore", reason: "not_called" };
+    return { action: cfg.mode, kind: "group" };
+  }
+  if (!m.senderNumber || !cfg.allowedSenders.has(m.senderNumber)) return { action: "ignore", reason: "sender_not_allowed" };
+  return { action: cfg.mode, kind: "private" };
+}
+
+export const isOwner = (cfg: Config, number: string) => !!number && cfg.ownerNumbers.has(number);
