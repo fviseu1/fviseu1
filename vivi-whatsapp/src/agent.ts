@@ -137,6 +137,14 @@ export interface TurnContext {
   sendMessage: (toNumber: string, text: string) => Promise<string>;
 }
 
+/** Troca as instruções e as ferramentas do ciclo (usado pelos pedidos do Instinct, que não veem a liga). */
+export interface CustomRun {
+  kind: string; // nome no registro de custo
+  system: string;
+  tools: Tool[];
+  exec: (name: string, input: any) => Promise<string>;
+}
+
 export class Agent {
   private client: Anthropic;
   private store: Store;
@@ -265,10 +273,16 @@ export class Agent {
     return this.loop([{ role: "user", content: `${task}${memo}\n\n${nowLine(new Date())}` }], [quoteTool, portfolioTool, webSearchTool], ctx, 10, "rotina");
   }
 
-  private async loop(messages: MessageParam[], tools: Tool[], ctx: TurnContext, maxRounds = 8, kind = "reply"): Promise<string> {
+  /** Um turno isolado, com instruções e ferramentas próprias. Não tem acesso às ferramentas da liga. */
+  async runCustom(run: CustomRun, content: string): Promise<string> {
+    const ctx: TurnContext = { chatId: run.kind, senderName: run.kind, trader: null, canSend: false, sendMessage: async () => "" };
+    return this.loop([{ role: "user", content: `${content}\n\n${nowLine(new Date())}` }], run.tools, ctx, 8, run.kind, run);
+  }
+
+  private async loop(messages: MessageParam[], tools: Tool[], ctx: TurnContext, maxRounds = 8, kind = "reply", custom?: CustomRun): Promise<string> {
     const used = { input: 0, cache_read: 0, cache_write: 0, output: 0, searches: 0, cost: 0, model: this.cfg.claudeModel };
     try {
-      return await this.rounds(messages, tools, ctx, maxRounds, used);
+      return await this.rounds(messages, tools, ctx, maxRounds, used, custom);
     } finally {
       if (used.input + used.output > 0) {
         this.store.addUsage({ kind, model: used.model, input: used.input, cache_read: used.cache_read, cache_write: used.cache_write, output: used.output, searches: used.searches, cost_usd: used.cost });
@@ -277,7 +291,7 @@ export class Agent {
     }
   }
 
-  private async rounds(messages: MessageParam[], tools: Tool[], ctx: TurnContext, maxRounds: number, used: { input: number; cache_read: number; cache_write: number; output: number; searches: number; cost: number; model: string }): Promise<string> {
+  private async rounds(messages: MessageParam[], tools: Tool[], ctx: TurnContext, maxRounds: number, used: { input: number; cache_read: number; cache_write: number; output: number; searches: number; cost: number; model: string }, custom?: CustomRun): Promise<string> {
     let warned = false;
     for (let i = 0; i < maxRounds; i++) {
       const response = await this.client.beta.messages.create({
@@ -287,7 +301,7 @@ export class Agent {
         cache_control: { type: "ephemeral" },
         // Se o modelo recusar por política, a API tenta num modelo reserva na mesma chamada (o Haiku não tem reserva).
         ...(hasFallback(this.cfg.claudeModel) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
-        system: [{ type: "text", text: systemPrompt(this.cfg), cache_control: { type: "ephemeral" } }],
+        system: [{ type: "text", text: custom?.system ?? systemPrompt(this.cfg), cache_control: { type: "ephemeral" } }],
         tools,
         messages,
       });
@@ -317,7 +331,7 @@ export class Agent {
       const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
       for (const call of calls) {
         try {
-          results.push({ type: "tool_result", tool_use_id: call.id, content: await this.runTool(call.name, call.input, ctx) });
+          results.push({ type: "tool_result", tool_use_id: call.id, content: await (custom ? custom.exec(call.name, call.input) : this.runTool(call.name, call.input, ctx)) });
         } catch (e) {
           results.push({ type: "tool_result", tool_use_id: call.id, content: e instanceof Error ? e.message : "erro", is_error: true });
         }

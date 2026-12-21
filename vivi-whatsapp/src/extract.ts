@@ -24,7 +24,11 @@ export function extractIncoming(msg: proto.IWebMessageInfo & { key: any }, bot: 
   const isGroup = chatId.endsWith("@g.us");
   const m = msg.message ?? {};
   const inner = m.ephemeralMessage?.message ?? m.viewOnceMessage?.message ?? m;
-  const text = inner.conversation ?? inner.extendedTextMessage?.text ?? inner.imageMessage?.caption ?? inner.videoMessage?.caption ?? "";
+  const text = inner.conversation ?? inner.extendedTextMessage?.text ?? inner.imageMessage?.caption ?? inner.videoMessage?.caption
+    // formatos de conta comercial (botões, modelos e listas)
+    ?? inner.documentWithCaptionMessage?.message?.documentMessage?.caption ?? inner.interactiveMessage?.body?.text ?? inner.buttonsMessage?.contentText
+    ?? inner.templateMessage?.hydratedTemplate?.hydratedContentText ?? inner.listMessage?.description ?? "";
+  const media = text ? "" : inner.audioMessage ? "áudio" : inner.imageMessage ? "imagem" : inner.videoMessage ? "vídeo" : inner.documentMessage || inner.documentWithCaptionMessage ? "documento" : inner.locationMessage ? "localização" : inner.contactMessage ? "contato" : "";
   const ctx = inner.extendedTextMessage?.contextInfo ?? inner.imageMessage?.contextInfo ?? undefined;
 
   // Quem mandou: em grupos vem em participant; o número real pode vir em participantAlt quando o WhatsApp usa LID.
@@ -43,6 +47,7 @@ export function extractIncoming(msg: proto.IWebMessageInfo & { key: any }, bot: 
     senderId: senderNumber || userPart(senderJid),
     senderName: msg.pushName ?? undefined,
     text,
+    ...(media ? { media } : {}),
     fromMe: !!key.fromMe,
     mentionsBot: mentioned || repliedToBot,
     ...(quotedText(ctx?.quotedMessage) ? { quotedText: quotedText(ctx?.quotedMessage), quotedFromBot: repliedToBot } : {}),
