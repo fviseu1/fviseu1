@@ -67,7 +67,8 @@ async function handle(raw: any): Promise<void> {
     if (trader && store.hasPending(trader)) d = decide(cfg, { ...m, mentionsBot: true });
   }
   if (d.action === "ignore") {
-    if (d.reason !== "not_called" && d.reason !== "from_me") log("ignored", d.reason);
+    if (d.reason === "not_called" && m.isGroup) log("grupo: mensagem sem chamar a Vivi");
+    else if (d.reason !== "from_me") log("ignored", d.reason);
     return;
   }
   if (d.action === "simulate") {

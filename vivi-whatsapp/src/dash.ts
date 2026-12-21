@@ -39,7 +39,11 @@ export async function dashData(store: Store, cfg: Config): Promise<string> {
   for (const b of books) history.push({ day: today, trader: b.trader, total: b.total });
   const trades = store.leagueTrades().slice(-60).reverse().map(({ chat_id: _c, ...t }) => t);
   const usdbrl = await fxToBrl("USD").catch(() => null);
-  const body = JSON.stringify({ updatedAt: new Date().toISOString(), initialCash: cfg.initialCash, participants: names, usdbrl, prevDay, books, history, trades });
+  const cost = {
+    today: store.usageSince(new Date(`${today}T00:00:00-03:00`).getTime()),
+    month: store.usageSince(new Date(`${today.slice(0, 7)}-01T00:00:00-03:00`).getTime()),
+  };
+  const body = JSON.stringify({ cost, updatedAt: new Date().toISOString(), initialCash: cfg.initialCash, participants: names, usdbrl, prevDay, books, history, trades });
   cached = { at: Date.now(), body };
   return body;
 }

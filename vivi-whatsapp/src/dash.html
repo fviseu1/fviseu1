@@ -200,6 +200,7 @@ function geral() {
     <li>Estruturas de balcão (ouro, digitais, USDILS, UST, par BTC/KRE) e o MES importado ficam na última marca registrada.</li>
     <li>Ponto de partida: marcação de 18/12/2026 19h16 do sistema anterior; daqui pra frente, cada trade confirmado com a Vivi.</li>
     <li>Histórico: fechamentos das 19h. De 30/11 a 17/12 vêm do painel antigo (Fe e Tom entraram em 12/12, por isso começam em 14/12); de 18/12 em diante, da Vivi. O último ponto é agora.</li>
+    ${DATA.cost ? `<li>Custo da IA (Claude): hoje US$ ${BR(DATA.cost.today.cost_usd, 2)} em ${DATA.cost.today.replies} respostas; no mês US$ ${BR(DATA.cost.month.cost_usd, 2)}. Inclui as rotinas automáticas.</li>` : ""}
   </ol></section>`;
 }
 

@@ -76,3 +76,9 @@ test("banco: histórico, trades e teto de envios", () => {
   s.logOutbound("5511");
   assert.equal(s.outboundToday(), 1);
 });
+
+test("custo: Sonnet 5.5 com cache e busca", async () => {
+  const { costUsd } = await import("../src/agent.ts");
+  const c = costUsd("claude-sonnet-5-5", { input: 1_000_000, cache_read: 1_000_000, cache_write: 0, output: 100_000, searches: 2 });
+  assert.ok(Math.abs(c - (2 + 0.1 + 1 + 0.02)) < 1e-9);
+});

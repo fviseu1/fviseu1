@@ -4,7 +4,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { Store } from "./db.ts";
 import { markBooks, proposeTrade, storeBooks, type LeagueStart, type Proposal } from "./league.ts";
 import { fxToBrl, getAssetQuote } from "./market.ts";
-import { systemPrompt } from "./prompt.ts";
+import { nowLine, systemPrompt } from "./prompt.ts";
 import { digits, type Config } from "./config.ts";
 
 type Tool = Anthropic.Beta.BetaTool;
@@ -70,6 +70,20 @@ const structureTool = (names: string[]): Tool => ({
   },
   strict: true,
 });
+/** US$ por milhão de tokens: entrada, saída, leitura de cache. Escrita de cache = 1,25 × entrada. */
+const PRICES: Record<string, [number, number, number]> = {
+  "claude-opus-5-5": [4, 20, 0.2],
+  "claude-sonnet-5-5": [2, 10, 0.1],
+  "claude-haiku-5-5": [0.1, 0.5, 0.01],
+};
+const SEARCH_USD = 0.01;
+
+export function costUsd(model: string, u: { input: number; cache_read: number; cache_write: number; output: number; searches: number }): number {
+  const key = Object.keys(PRICES).find((k) => model.startsWith(k));
+  const [i, o, r] = key ? PRICES[key] : PRICES["claude-opus-5-5"];
+  return (u.input * i + u.cache_write * i * 1.25 + u.cache_read * r + u.output * o) / 1e6 + u.searches * SEARCH_USD;
+}
+
 const hasFallback = (model: string) => /^claude-(opus-5|fable-5|mythos-5|sonnet-5-5)/.test(model);
 
 const webSearchTool = { type: "web_search_20260318", name: "web_search", max_uses: 5 } as unknown as Tool;
@@ -183,6 +197,8 @@ export class Agent {
       else messages.push({ role: m.role, content: m.content });
     }
     while (messages.length && messages[0].role !== "user") messages.shift();
+    const last = messages.at(-1);
+    if (last && typeof last.content === "string") last.content += "\n\n" + nowLine(new Date());
 
     const tools = [
       quoteTool, proposeTool(this.names), confirmTool(this.names), cancelTool(this.names), structureTool(this.names), portfolioTool, webSearchTool,
@@ -194,10 +210,22 @@ export class Agent {
   /** Texto para as rotinas (resumo de mercado, agenda da semana). Sem trades nem envios. */
   async compose(task: string): Promise<string> {
     const ctx: TurnContext = { chatId: "rotina", senderName: "rotina", trader: null, canSend: false, sendMessage: async () => "" };
-    return this.loop([{ role: "user", content: task }], [quoteTool, portfolioTool, webSearchTool], ctx, 10);
+    return this.loop([{ role: "user", content: `${task}\n\n${nowLine(new Date())}` }], [quoteTool, portfolioTool, webSearchTool], ctx, 10, "rotina");
   }
 
-  private async loop(messages: MessageParam[], tools: Tool[], ctx: TurnContext, maxRounds = 8): Promise<string> {
+  private async loop(messages: MessageParam[], tools: Tool[], ctx: TurnContext, maxRounds = 8, kind = "reply"): Promise<string> {
+    const used = { input: 0, cache_read: 0, cache_write: 0, output: 0, searches: 0, cost: 0, model: this.cfg.claudeModel };
+    try {
+      return await this.rounds(messages, tools, ctx, maxRounds, used);
+    } finally {
+      if (used.input + used.output > 0) {
+        this.store.addUsage({ kind, model: used.model, input: used.input, cache_read: used.cache_read, cache_write: used.cache_write, output: used.output, searches: used.searches, cost_usd: used.cost });
+        console.log(new Date().toISOString(), `custo ${kind}: US$ ${used.cost.toFixed(4)} (entrada ${used.input}, cache ${used.cache_read}, saída ${used.output}, buscas ${used.searches})`);
+      }
+    }
+  }
+
+  private async rounds(messages: MessageParam[], tools: Tool[], ctx: TurnContext, maxRounds: number, used: { input: number; cache_read: number; cache_write: number; output: number; searches: number; cost: number; model: string }): Promise<string> {
     let warned = false;
     for (let i = 0; i < maxRounds; i++) {
       const response = await this.client.beta.messages.create({
@@ -207,10 +235,19 @@ export class Agent {
         cache_control: { type: "ephemeral" },
         // Se o modelo recusar por política, a API tenta num modelo reserva na mesma chamada (o Haiku não tem reserva).
         ...(hasFallback(this.cfg.claudeModel) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
-        system: systemPrompt(this.cfg, new Date()),
+        system: [{ type: "text", text: systemPrompt(this.cfg), cache_control: { type: "ephemeral" } }],
         tools,
         messages,
       });
+
+      const u = response.usage;
+      const round = {
+        input: u.input_tokens ?? 0, cache_read: u.cache_read_input_tokens ?? 0, cache_write: u.cache_creation_input_tokens ?? 0,
+        output: u.output_tokens ?? 0, searches: u.server_tool_use?.web_search_requests ?? 0,
+      };
+      used.model = response.model;
+      used.input += round.input; used.cache_read += round.cache_read; used.cache_write += round.cache_write; used.output += round.output; used.searches += round.searches;
+      used.cost += costUsd(response.model, round);
 
       if (response.stop_reason === "refusal") return "Desculpa, não consigo ajudar com isso.";
       messages.push({ role: "assistant", content: response.content });

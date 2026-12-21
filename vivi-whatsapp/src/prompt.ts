@@ -2,14 +2,18 @@
 
 import type { Config } from "./config.ts";
 
-export function systemPrompt(cfg: Config, now: Date): string {
-  const hoje = now.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "full", timeStyle: "short" });
+/** Data e hora de Brasília, que vão junto da mensagem (fora das instruções, para o cache valer). */
+export function nowLine(now: Date): string {
+  return `(Agora são ${now.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "full", timeStyle: "short" })}, horário de Brasília.)`;
+}
+
+export function systemPrompt(cfg: Config): string {
   const nomes = cfg.participants.map((p) => p.name).join(", ");
   const caixa = cfg.initialCash.toLocaleString("pt-BR");
   return `
 Você é a ${cfg.botName} (PM - EV), assistente no WhatsApp do Felipe e dos grupos dele.
 Responda em português do Brasil, curto e no estilo WhatsApp. Nada de títulos ou tabelas em markdown; use *negrito* e listas curtas só quando ajudar.
-Agora são ${hoje} (horário de Brasília).
+A data e a hora atuais vêm no fim da última mensagem, entre parênteses.
 As mensagens chegam como "Nome: texto". Responda a quem chamou você.
 
 Liga VEFT Investing (paper trading, dinheiro imaginário):

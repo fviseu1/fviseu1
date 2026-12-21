@@ -49,6 +49,18 @@ export interface Adjustment {
   created_at: number;
 }
 
+export interface UsageRow {
+  kind: string; // reply | rotina
+  model: string;
+  input: number;
+  cache_read: number;
+  cache_write: number;
+  output: number;
+  searches: number;
+  cost_usd: number;
+  created_at: number;
+}
+
 export interface Snapshot {
   day: string; // AAAA-MM-DD (Brasília)
   trader: string;
@@ -71,6 +83,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS snapshots (day TEXT NOT NULL, trader TEXT NOT NULL, total REAL NOT NULL, PRIMARY KEY (day, trader));
       CREATE TABLE IF NOT EXISTS adjustments (id INTEGER PRIMARY KEY AUTOINCREMENT, trader TEXT NOT NULL, holding_id TEXT NOT NULL, type TEXT NOT NULL CHECK (type IN ('mark','close')), value_brl REAL NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS jobs_done (job TEXT PRIMARY KEY, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS usage (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, model TEXT NOT NULL, input INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL, output INTEGER NOT NULL, searches INTEGER NOT NULL, cost_usd REAL NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS outbound (id INTEGER PRIMARY KEY AUTOINCREMENT, to_number TEXT NOT NULL, created_at INTEGER NOT NULL);
     `);
   }
@@ -97,6 +110,17 @@ export class Store {
   outboundToday(): number {
     const since = Date.now() - 24 * 3600 * 1000;
     return (this.db.prepare("SELECT COUNT(*) AS n FROM outbound WHERE created_at > ?").get(since) as { n: number }).n;
+  }
+
+  addUsage(u: Omit<UsageRow, "created_at">): void {
+    this.db.prepare("INSERT INTO usage (kind, model, input, cache_read, cache_write, output, searches, cost_usd, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(u.kind, u.model, u.input, u.cache_read, u.cache_write, u.output, u.searches, u.cost_usd, Date.now());
+  }
+
+  /** Custo somado desde um instante (ms), com o número de respostas. */
+  usageSince(since: number): { replies: number; cost_usd: number } {
+    const r = this.db.prepare("SELECT COUNT(CASE WHEN kind = 'reply' THEN 1 END) AS n, COALESCE(SUM(cost_usd), 0) AS c FROM usage WHERE created_at >= ?").get(since) as { n: number; c: number };
+    return { replies: r.n, cost_usd: r.c };
   }
 
   logOutbound(toNumber: string): void {
