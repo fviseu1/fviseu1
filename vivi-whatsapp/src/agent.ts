@@ -189,7 +189,7 @@ export class Agent {
 
   /** Responde à mensagem atual; o histórico do chat já tem a mensagem do usuário gravada. */
   async reply(ctx: TurnContext): Promise<string> {
-    const history = this.store.recentMessages(ctx.chatId, 20);
+    const history = this.store.recentMessages(ctx.chatId, 50);
     const messages: MessageParam[] = [];
     for (const m of history) {
       const last = messages.at(-1);
@@ -198,7 +198,8 @@ export class Agent {
     }
     while (messages.length && messages[0].role !== "user") messages.shift();
     const last = messages.at(-1);
-    if (last && typeof last.content === "string") last.content += "\n\n" + nowLine(new Date());
+    const who = ctx.trader ? `Quem te chamou agora: ${ctx.trader} (carteira ${ctx.trader} na liga).` : `Quem te chamou agora: ${ctx.senderName} (não identificado como participante da liga).`;
+    if (last && typeof last.content === "string") last.content += `\n\n${who}\n${nowLine(new Date())}`;
 
     const tools = [
       quoteTool, proposeTool(this.names), confirmTool(this.names), cancelTool(this.names), structureTool(this.names), portfolioTool, webSearchTool,
@@ -231,7 +232,7 @@ export class Agent {
       const response = await this.client.beta.messages.create({
         model: this.cfg.claudeModel,
         max_tokens: 4000,
-        output_config: { effort: "low" },
+        output_config: { effort: "medium" },
         cache_control: { type: "ephemeral" },
         // Se o modelo recusar por política, a API tenta num modelo reserva na mesma chamada (o Haiku não tem reserva).
         ...(hasFallback(this.cfg.claudeModel) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),

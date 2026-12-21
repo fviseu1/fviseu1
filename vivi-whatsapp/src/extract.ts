@@ -11,6 +11,12 @@ export interface BotIds {
   lid: string; // id interno (LID) da Vivi, só a parte antes do @
 }
 
+function quotedText(q: any): string {
+  if (!q) return "";
+  const inner = q.ephemeralMessage?.message ?? q.viewOnceMessage?.message ?? q;
+  return (inner.conversation ?? inner.extendedTextMessage?.text ?? inner.imageMessage?.caption ?? inner.videoMessage?.caption ?? "").trim();
+}
+
 export function extractIncoming(msg: proto.IWebMessageInfo & { key: any }, bot: BotIds): Incoming | null {
   const key = msg.key ?? {};
   const chatId: string = key.remoteJid ?? "";
@@ -38,6 +44,7 @@ export function extractIncoming(msg: proto.IWebMessageInfo & { key: any }, bot: 
     text,
     fromMe: !!key.fromMe,
     mentionsBot: mentioned || repliedToBot,
+    ...(quotedText(ctx?.quotedMessage) ? { quotedText: quotedText(ctx?.quotedMessage), quotedFromBot: repliedToBot } : {}),
   };
 }
 

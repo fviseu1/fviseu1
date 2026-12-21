@@ -11,6 +11,8 @@ export interface Incoming {
   text: string;
   fromMe: boolean;
   mentionsBot: boolean; // a Vivi foi marcada com @ ou alguém respondeu uma mensagem dela
+  quotedText?: string; // texto da mensagem que a pessoa respondeu (citou), se houver
+  quotedFromBot?: boolean;
 }
 
 export type Decision =

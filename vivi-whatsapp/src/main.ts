@@ -60,11 +60,17 @@ async function sendToNumber(toNumber: string, text: string): Promise<string> {
 async function handle(raw: any): Promise<void> {
   const m = extractIncoming(raw, bot);
   if (!m) return;
+  const trader = resolveTrader(cfg.participants, m.senderNumber, m.senderName);
+  const name = trader ?? (m.senderName?.trim() || (m.senderNumber ? `+${m.senderNumber}` : "Alguém"));
+  const quote = m.quotedText ? ` [respondendo a ${m.quotedFromBot ? "você (Vivi)" : "uma mensagem"}: "${m.quotedText.slice(0, 300)}"]` : "";
+  const line = `${name}: ${cleanMentions(m.text, bot, cfg.botName)}${quote}`;
+  // Nos grupos permitidos a Vivi guarda toda a conversa (texto), para ter contexto quando for chamada.
+  const keepContext = m.isGroup && cfg.allowedGroups.has(m.chatId) && !m.fromMe && !!m.text.trim();
+  if (keepContext) store.addMessage(m.chatId, "user", line);
+
   let d = decide(cfg, m);
-  // Resposta curta ("sim", "confirmo") de quem tem trade esperando confirmação vale mesmo sem chamar a Vivi.
   // No grupo da liga, pedido claro de trade de um participante também vale sem marcar a Vivi.
   if (d.action === "ignore" && d.reason === "not_called") {
-    const trader = resolveTrader(cfg.participants, m.senderNumber, m.senderName);
     const confirming = m.text.trim().length <= 40 && !!trader && store.hasPending(trader);
     const tradeAsk = m.isGroup && m.chatId === cfg.tradingGroup && looksLikeTrade(m.text);
     if (confirming || tradeAsk) d = decide(cfg, { ...m, mentionsBot: true });
@@ -83,14 +89,13 @@ async function handle(raw: any): Promise<void> {
   if (repliesThisHour.length >= MAX_REPLIES_PER_HOUR) return log("rate limited");
   repliesThisHour.push(Date.now());
 
-  const name = m.senderName?.trim() || (m.senderNumber ? `+${m.senderNumber}` : "Alguém");
-  store.addMessage(m.chatId, "user", `${name}: ${cleanMentions(m.text, bot, cfg.botName)}`);
+  if (!keepContext) store.addMessage(m.chatId, "user", line);
   await sock?.readMessages([raw.key]).catch(() => {});
   try {
     const reply = await agent.reply({
       chatId: m.chatId,
       senderName: name,
-      trader: resolveTrader(cfg.participants, m.senderNumber, m.senderName),
+      trader,
       onWorking: () => sendWithTyping(m.chatId, "Checando 👀"),
       canSend: !m.isGroup && isOwner(cfg, m.senderNumber),
       sendMessage: sendToNumber,
@@ -170,7 +175,7 @@ async function connect(): Promise<void> {
       const annId = process.env.ANNOUNCE_ID?.trim();
       const annText = process.env.ANNOUNCE_TEXT?.replace(/\\n/g, "\n").trim();
       if (cfg.mode === "live" && cfg.tradingGroup && annId && annText && store.claimJob(`announce-${annId}`)) {
-        setTimeout(() => sendWithTyping(cfg.tradingGroup, annText).then(() => log("aviso enviado no grupo")).catch((e) => log("aviso falhou", e?.message)), 5000);
+        setTimeout(() => sendWithTyping(cfg.tradingGroup, annText).then(() => { store.addMessage(cfg.tradingGroup, "assistant", annText); log("aviso enviado no grupo"); }).catch((e) => log("aviso falhou", e?.message)), 5000);
       }
       const groups = await sock!.groupFetchAllParticipating().catch(() => ({}));
       for (const g of Object.values(groups) as any[]) {
@@ -233,7 +238,7 @@ createServer(async (req, res) => {
   }
 }).listen(cfg.port, () => log(`http na porta ${cfg.port}`));
 
-startRoutines({ store, cfg, agent, log, send: (jid, text) => sendWithTyping(jid, text) });
+startRoutines({ store, cfg, agent, log, send: async (jid, text) => { await sendWithTyping(jid, text); store.addMessage(jid, "assistant", text); } });
 
 connect().catch((e) => {
   log("falha ao iniciar", e?.message);

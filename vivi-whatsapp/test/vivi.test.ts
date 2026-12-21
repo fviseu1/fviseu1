@@ -98,3 +98,15 @@ test("Edmond vira Ed Safdie", async () => {
   assert.equal(resolveTrader(ps, undefined, "Edmond"), "Ed Safdie");
   assert.equal(resolveTrader(ps, undefined, "Felipe"), null);
 });
+
+test("resposta citando a Vivi traz o texto citado", () => {
+  const raw: any = {
+    key: { remoteJid: "120363@g.us", participant: "5511888@s.whatsapp.net", fromMe: false },
+    pushName: "Edmond Safdie",
+    message: { extendedTextMessage: { text: "Po preço piorou...", contextInfo: { participant: "5511927504724@s.whatsapp.net", quotedMessage: { conversation: "Ed, sua ordem de ONON..." } } } },
+  };
+  const m = extractIncoming(raw, { pn: "5511927504724", lid: "" })!;
+  assert.equal(m.mentionsBot, true);
+  assert.equal(m.quotedFromBot, true);
+  assert.equal(m.quotedText, "Ed, sua ordem de ONON...");
+});
