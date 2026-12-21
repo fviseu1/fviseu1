@@ -2,6 +2,7 @@
 
 import makeWASocket, { Browsers, DisconnectReason, fetchLatestBaileysVersion, useMultiFileAuthState, type WASocket } from "baileys";
 import { createServer } from "node:http";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import pino from "pino";
 import { Agent } from "./agent.ts";
@@ -82,28 +83,57 @@ async function handle(raw: any): Promise<void> {
 }
 
 async function connect(): Promise<void> {
-  const { state, saveCreds } = await useMultiFileAuthState(join(cfg.dataDir, "auth"));
+  const authDir = join(cfg.dataDir, "auth");
+  // RESET_AUTH=<qualquer texto novo> apaga o login uma única vez (para parear de novo).
+  const reset = process.env.RESET_AUTH?.trim();
+  const marker = join(cfg.dataDir, "reset-done");
+  if (reset && (!existsSync(marker) || readFileSync(marker, "utf8") !== reset)) {
+    rmSync(authDir, { recursive: true, force: true });
+    mkdirSync(cfg.dataDir, { recursive: true });
+    writeFileSync(marker, reset);
+    log("login apagado (RESET_AUTH), vou pedir código novo");
+  }
+  let { state, saveCreds } = await useMultiFileAuthState(authDir);
+  if (!state.creds.registered) {
+    // Ainda não pareado: começa do zero para não reaproveitar um pareamento pela metade.
+    rmSync(authDir, { recursive: true, force: true });
+    ({ state, saveCreds } = await useMultiFileAuthState(authDir));
+  }
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined as any }));
   sock = makeWASocket({
     auth: state,
     version,
     browser: Browsers.macOS("Chrome"),
-    logger: pino({ level: "warn" }),
+    logger: pino({ level: process.env.LOG_LEVEL || "warn" }),
     markOnlineOnConnect: false, // não aparece "online" o tempo todo no celular
     syncFullHistory: false,
   });
   sock.ev.on("creds.update", saveCreds);
 
   let pairingRequested = false;
+  // Se em 40s não abrir nem pedir pareamento, derruba e tenta de novo.
+  const watchdog = setTimeout(() => {
+    log("watchdog: registrado?", state.creds.registered);
+    if (!state.creds.registered) {
+      log("sem resposta do WhatsApp em 40s; reinicie o serviço para tentar de novo");
+    }
+  }, 40_000);
   sock.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
+    if (connection) log("conexão:", connection);
     // Primeira vez: em vez de QR code, pede um código para digitar no celular.
-    if (qr && !state.creds.registered && !pairingRequested) {
+    if ((qr || connection === "connecting") && !state.creds.registered && !pairingRequested) {
       pairingRequested = true;
+      await sleep(3000);
       if (!cfg.phoneNumber) {
         log("Defina VIVI_PHONE_NUMBER para gerar o código de pareamento.");
       } else {
         try {
+          log("pedindo código de pareamento...");
           const code = await sock!.requestPairingCode(cfg.phoneNumber);
+          clearTimeout(watchdog);
+          const show = () => !state.creds.registered && log(`CÓDIGO DE PAREAMENTO: ${code}`);
+          const again = setInterval(show, 20_000);
+          setTimeout(() => clearInterval(again), 180_000);
           log(`CÓDIGO DE PAREAMENTO: ${code}  (WhatsApp Business > Aparelhos conectados > Conectar com número de telefone)`);
         } catch (e) {
           log("não consegui pedir o código de pareamento; tento de novo na reconexão", e instanceof Error ? e.message : "");
@@ -111,6 +141,7 @@ async function connect(): Promise<void> {
       }
     }
     if (connection === "open") {
+      clearTimeout(watchdog);
       const me = sock!.user;
       bot = { pn: digits((me?.id ?? "").split(":")[0].split("@")[0]) || cfg.phoneNumber, lid: (me?.lid ?? "").split(":")[0].split("@")[0] };
       log(`conectado (modo ${cfg.mode})`);
@@ -120,12 +151,18 @@ async function connect(): Promise<void> {
       }
     }
     if (connection === "close") {
+      clearTimeout(watchdog);
       const code = (lastDisconnect?.error as any)?.output?.statusCode;
       if (code === DisconnectReason.loggedOut) {
         log("A Vivi foi desconectada no celular. Apague a pasta data/auth e pareie de novo.");
         return;
       }
-      log("conexão caiu, reconectando em 5s", code ?? "");
+      if (!state.creds.registered) {
+        // Sem pareamento: não fica pedindo código sem parar (o WhatsApp bloqueia com rate-overlimit).
+        log("não pareado; parado. Reinicie o serviço quando for digitar o código.", code ?? "");
+        return;
+      }
+      log("conexão caiu, reconectando em 5s", code ?? "", (lastDisconnect?.error as any)?.message?.slice(0, 120) ?? "");
       await sleep(5000);
       connect().catch((e) => log("erro ao reconectar", e?.message));
     }
