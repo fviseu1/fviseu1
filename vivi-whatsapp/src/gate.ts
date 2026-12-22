@@ -36,6 +36,9 @@ export function looksLikeTrade(text: string): boolean {
     || /^quanto (t[aá]|est[aá]|vale|custa)(?![\p{L}\d])/u.test(t);
 }
 
+/** Pedido no formato combinado com o Instinct ("PEDIDO PARA VIVI ..."). */
+export const looksLikeRequest = (text: string) => /^\W*pedido\s+para\s+(a\s+)?vivi(?![\p{L}\d])/iu.test(text);
+
 /** Mensagem privada vinda do Instinct (pelo número ou pelo LID). */
 export const isInstinct = (cfg: Config, m: Incoming) =>
   !m.isGroup && ((!!m.senderNumber && cfg.instinctNumbers.has(m.senderNumber)) || (!!m.senderId && cfg.instinctNumbers.has(m.senderId)));

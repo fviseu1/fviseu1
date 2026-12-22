@@ -9,7 +9,7 @@ import { Agent } from "./agent.ts";
 import { digits, loadConfig } from "./config.ts";
 import { Store } from "./db.ts";
 import { cleanMentions, extractIncoming, type BotIds } from "./extract.ts";
-import { decide, isOwner, looksLikeTrade } from "./gate.ts";
+import { decide, isOwner, looksLikeRequest, looksLikeTrade } from "./gate.ts";
 import { loadStart, resolveTrader } from "./league.ts";
 import { Tasks, type SendResult } from "./tasks.ts";
 import { startRoutines } from "./routines.ts";
@@ -69,6 +69,11 @@ const tasks = new Tasks({ store, cfg, log, run: (r, content) => agent.runCustom(
 async function handle(raw: any): Promise<void> {
   const m = extractIncoming(raw, bot);
   if (!m) return;
+  if (!m.isGroup && !m.senderNumber && m.chatId.endsWith("@lid")) {
+    // O WhatsApp às vezes entrega só o id interno (LID): procura o número real para o portão reconhecer.
+    const pn = await sock?.signalRepository.lidMapping.getPNForLID(m.chatId).catch(() => null);
+    if (pn) m.senderNumber = digits(pn.split("@")[0].split(":")[0]);
+  }
   let trader = store.traderFor(m.senderId ?? "");
   if (!trader) {
     trader = resolveTrader(cfg.participants, m.senderNumber, m.senderName);
@@ -91,7 +96,10 @@ async function handle(raw: any): Promise<void> {
   }
   if (d.action === "ignore") {
     if (d.reason === "not_called" && m.isGroup) log("grupo: mensagem sem chamar a Vivi");
-    else if (d.reason !== "from_me") log("ignored", d.reason);
+    else if (d.reason === "sender_not_allowed" && looksLikeRequest(m.text)) {
+      // Única exceção à regra de não registrar números: sem isto não dá para saber qual número liberar em INSTINCT_NUMBERS.
+      log(`PEDIDO PARA VIVI de remetente não liberado: ${m.senderNumber || "sem número"} (id ${m.chatId})`);
+    } else if (d.reason !== "from_me") log("ignored", d.reason);
     return;
   }
   if (d.action === "simulate") {
@@ -202,6 +210,11 @@ async function connect(): Promise<void> {
       const annText = process.env.ANNOUNCE_TEXT?.replace(/\\n/g, "\n").trim();
       if (cfg.mode === "live" && cfg.tradingGroup && annId && annText && store.claimJob(`announce-${annId}`)) {
         setTimeout(() => sendWithTyping(cfg.tradingGroup, annText).then(() => { store.addMessage(cfg.tradingGroup, "assistant", annText); log("aviso enviado no grupo"); }).catch((e) => log("aviso falhou", e?.message)), 5000);
+      }
+      // Aprende o LID do Instinct, para reconhecê-lo mesmo quando a mensagem vier sem o número.
+      for (const n of cfg.instinctNumbers) {
+        const lid = await sock!.signalRepository.lidMapping.getLIDForPN(`${n}@s.whatsapp.net`).catch(() => null);
+        log(`canal do Instinct ligado${lid ? " (LID conhecido)" : ""}`);
       }
       const groups = await sock!.groupFetchAllParticipating().catch(() => ({}));
       for (const g of Object.values(groups) as any[]) {

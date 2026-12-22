@@ -4,7 +4,7 @@ import type { CustomRun } from "../src/agent.ts";
 import { loadConfig } from "../src/config.ts";
 import { Store } from "../src/db.ts";
 import { extractIncoming } from "../src/extract.ts";
-import { decide, type Incoming } from "../src/gate.ts";
+import { decide, looksLikeRequest, type Incoming } from "../src/gate.ts";
 import { GIVE_UP_MS, MAX_INSTINCT_REPLIES, MAX_PER_TASK, SETTLE_MS, Tasks, toIntl, WAIT_MS } from "../src/tasks.ts";
 
 const INSTINCT = "15550001111";
@@ -48,6 +48,12 @@ test("portão: Instinct e contato com pedido aberto passam; o resto não", () =>
   assert.deepEqual(decide(cfg, { ...me, text: "ok" }), { action: "live", kind: "private" });
   // num grupo, o Instinct não tem poder nenhum
   assert.equal(decide(cfg, { ...dm, isGroup: true, chatId: "1@g.us" }).action, "ignore");
+});
+
+test("reconhece o formato do pedido", () => {
+  assert.ok(looksLikeRequest("PEDIDO PARA VIVI\nNúmero: +5511988887777"));
+  assert.ok(looksLikeRequest("*Pedido para a Vivi*"));
+  assert.ok(!looksLikeRequest("me manda uma coisa que não pode escapar que eu te lembro"));
 });
 
 test("número: assume Brasil só quando faz sentido", () => {

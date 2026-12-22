@@ -91,7 +91,8 @@ Authorization: Bearer <SEND_API_TOKEN>
 - No máximo 60 respostas por hora e 20 mensagens por dia para outros números (`MAX_OUTBOUND_PER_DAY`).
 - Só os números em `OWNER_NUMBERS` e `INSTINCT_NUMBERS` podem pedir envio para outros números.
 - A simulação de trading é de brincadeira: nada de dinheiro real.
-- Os logs não mostram conteúdo das mensagens nem números.
+- Os logs não mostram conteúdo das mensagens nem números. Exceção: um "PEDIDO PARA VIVI" de número não liberado
+  registra o número, para saber qual liberar em `INSTINCT_NUMBERS`.
 
 ## Para desenvolvedores
 ```
