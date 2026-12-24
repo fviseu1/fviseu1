@@ -95,6 +95,8 @@ export interface Snapshot {
   total: number;
 }
 
+const PERSON_PREFIX = "pessoa:"; // dono de uma nota pessoal: "pessoa:<número>"
+
 export class Store {
   db: DatabaseSync;
 
@@ -222,7 +224,21 @@ export class Store {
 
   notes(trader?: string | null): NoteRow[] {
     const rows = this.db.prepare("SELECT * FROM notes WHERE active = 1 ORDER BY id").all() as unknown as NoteRow[];
-    return trader === undefined ? rows : rows.filter((n) => n.trader === trader || n.trader === null);
+    const league = rows.filter((n) => !n.trader?.startsWith(PERSON_PREFIX));
+    return trader === undefined ? league : league.filter((n) => n.trader === trader || n.trader === null);
+  }
+
+  /** Lembretes de quem fala com a Vivi no privado e não é da liga. Ficam fora de notes(), que vai para o grupo. */
+  personNotes(number: string): NoteRow[] {
+    return this.db.prepare("SELECT * FROM notes WHERE active = 1 AND trader = ? ORDER BY id").all(PERSON_PREFIX + number) as unknown as NoteRow[];
+  }
+
+  addPersonNote(number: string, text: string): NoteRow {
+    return this.addNote(PERSON_PREFIX + number, null, text);
+  }
+
+  removePersonNote(number: string, id: number): boolean {
+    return this.personNotes(number).some((n) => n.id === id) && this.removeNote(id);
   }
 
   logOutbound(toNumber: string): void {

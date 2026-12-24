@@ -4,8 +4,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { Store } from "./db.ts";
 import { markBooks, proposeTrade, storeBooks, type LeagueStart, type Proposal } from "./league.ts";
 import { fxToBrl, getAssetQuote } from "./market.ts";
-import { nowLine, systemPrompt } from "./prompt.ts";
-import { digits, type Config } from "./config.ts";
+import { nowLine, personPrompt, systemPrompt } from "./prompt.ts";
+import { digits, type Config, type Person } from "./config.ts";
 
 type Tool = Anthropic.Beta.BetaTool;
 type MessageParam = Anthropic.Beta.BetaMessageParam;
@@ -127,11 +127,19 @@ const sendTool: Tool = {
   strict: true,
 };
 
+const personNoteTool: Tool = {
+  name: "save_note",
+  description: "Guarda algo que a pessoa pediu para lembrar ou uma preferência dela. Escreva completo, com datas e números.",
+  input_schema: { type: "object", properties: { text: { type: "string" } }, required: ["text"], additionalProperties: false },
+  strict: true,
+};
+
 export interface TurnContext {
   chatId: string;
   senderName: string;
   trader: string | null; // participante identificado pelo número/nome; null se não deu pra saber
   senderId?: string; // id do WhatsApp de quem falou, para gravar quem é quem
+  person?: Person; // conversa privada de alguém fora da liga
   onWorking?: () => Promise<void>; // avisa "Checando" na primeira consulta
   canSend: boolean; // só o dono, no privado
   sendMessage: (toNumber: string, text: string) => Promise<string>;
@@ -251,6 +259,7 @@ export class Agent {
     }
     while (messages.length && messages[0].role !== "user") messages.shift();
     const last = messages.at(-1);
+    if (ctx.person) return this.replyToPerson(ctx.person, messages, ctx);
     const notes = this.store.notes(ctx.trader ?? null);
     const memo = notes.length
       ? `Combinados guardados (${ctx.trader ? `de ${ctx.trader} e do grupo` : "do grupo"}):\n${notes.map((n) => `#${n.id} ${n.trader ?? "Grupo"}${n.holding_id ? ` [${n.holding_id}]` : ""}: ${n.text}`).join("\n")}`
@@ -263,6 +272,27 @@ export class Agent {
       ...(ctx.canSend ? [sendTool] : []),
     ];
     return this.loop(messages, tools, ctx);
+  }
+
+  /** Conversa privada de quem não é da liga: só estas ferramentas existem, e as notas são só da própria pessoa. */
+  private async replyToPerson(person: Person, messages: MessageParam[], ctx: TurnContext): Promise<string> {
+    const last = messages.at(-1);
+    const notes = this.store.personNotes(person.number).map((n) => `#${n.id} ${n.text}`).join("\n") || "nenhuma";
+    if (last && typeof last.content === "string") last.content += `\n\nNotas guardadas de ${person.name}:\n${notes}\n${nowLine(new Date())}`;
+    const tools = [quoteTool, personNoteTool, forgetTool, webSearchTool, ...(ctx.canSend ? [sendTool] : [])];
+    return this.loop(messages, tools, ctx, 8, "reply", {
+      kind: "reply",
+      system: personPrompt(this.cfg, person.name, ctx.canSend),
+      tools,
+      exec: (name, input) => this.personTool(person, name, input, ctx),
+    });
+  }
+
+  async personTool(person: Person, name: string, input: any, ctx: TurnContext): Promise<string> {
+    if (name === "save_note") return `Nota #${this.store.addPersonNote(person.number, String(input.text)).id} guardada.`;
+    if (name === "remove_note") return this.store.removePersonNote(person.number, Number(input.id)) ? "Nota apagada." : "Não achei essa nota.";
+    if (name === "get_quote" || name === "send_whatsapp_message") return this.runTool(name, input, ctx);
+    return `Ferramenta desconhecida: ${name}`;
   }
 
   /** Texto para as rotinas (resumo de mercado, agenda da semana). Sem trades nem envios. */

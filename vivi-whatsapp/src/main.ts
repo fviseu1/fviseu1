@@ -74,12 +74,14 @@ async function handle(raw: any): Promise<void> {
     const pn = await sock?.signalRepository.lidMapping.getPNForLID(m.chatId).catch(() => null);
     if (pn) m.senderNumber = digits(pn.split("@")[0].split(":")[0]);
   }
-  let trader = store.traderFor(m.senderId ?? "");
-  if (!trader) {
+  // Quem está em PEOPLE conversa no privado como a própria pessoa, nunca como participante da liga.
+  const person = m.isGroup ? undefined : cfg.people.get(m.senderNumber);
+  let trader = person ? null : store.traderFor(m.senderId ?? "");
+  if (!trader && !person) {
     trader = resolveTrader(cfg.participants, m.senderNumber, m.senderName);
     if (trader && m.senderId) store.linkSender(m.senderId, trader); // aprende quem é quem uma vez e não esquece
   }
-  const name = trader ?? (m.senderName?.trim() || (m.senderNumber ? `+${m.senderNumber}` : "Alguém"));
+  const name = person?.name ?? trader ?? (m.senderName?.trim() || (m.senderNumber ? `+${m.senderNumber}` : "Alguém"));
   const quote = m.quotedText ? ` [respondendo a ${m.quotedFromBot ? "você (Vivi)" : "uma mensagem"}: "${m.quotedText.slice(0, 300)}"]` : "";
   const line = `${name}: ${cleanMentions(m.text, bot, cfg.botName)}${quote}`;
   // Nos grupos permitidos a Vivi guarda toda a conversa (texto), para ter contexto quando for chamada.
@@ -130,8 +132,9 @@ async function handle(raw: any): Promise<void> {
       senderName: name,
       senderId: m.senderId ?? "",
       trader,
+      person,
       onWorking: () => sendWithTyping(m.chatId, "Checando 👀"),
-      canSend: !m.isGroup && isOwner(cfg, m.senderNumber),
+      canSend: !m.isGroup && isOwner(cfg, person?.number ?? m.senderNumber),
       sendMessage: sendToNumber,
     });
     if (!reply) return;
