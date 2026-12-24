@@ -4,12 +4,19 @@ import { parseParticipants, type Participant } from "./league.ts";
 
 export type Mode = "simulate" | "live";
 
+/** Pessoa liberada no privado que não é da liga (ex.: Camila): conversa própria, sem acesso às carteiras. */
+export interface Person {
+  name: string;
+  number: string; // como foi escrito em PEOPLE, só dígitos
+}
+
 export interface Config {
   mode: Mode;
   botName: string; // nome que ativa a Vivi no começo da mensagem ("Vivi, ...")
   phoneNumber: string; // número da Vivi, só dígitos com DDI, para o código de pareamento
   ownerNumbers: Set<string>; // quem pode pedir para a Vivi mandar mensagem a outros números
   allowedSenders: Set<string>; // quem pode falar com a Vivi no privado
+  people: Map<string, Person>; // número -> pessoa liberada em PEOPLE; já incluídas em allowedSenders
   instinctNumbers: Set<string>; // número (ou LID) do Instinct: pede envios sem aprovação; vazio desliga o canal
   allowedGroups: Set<string>; // ids dos grupos onde a Vivi responde (terminam em @g.us)
   anthropicApiKey: string;
@@ -28,13 +35,34 @@ const list = (v: string | undefined, normalize: (s: string) => string) =>
   new Set((v ?? "").split(",").map((s) => normalize(s.trim())).filter(Boolean));
 export const digits = (s: string) => s.replace(/\D/g, "");
 
+/** O WhatsApp entrega alguns celulares brasileiros sem o nono dígito: aceita as duas formas. */
+export function brVariants(number: string): string[] {
+  if (/^55\d{2}9\d{8}$/.test(number)) return [number, number.slice(0, 4) + number.slice(5)];
+  if (/^55\d{2}[6-9]\d{7}$/.test(number)) return [number, `${number.slice(0, 4)}9${number.slice(4)}`];
+  return [number];
+}
+
+/** "Camila=5511999998888;Gustavo=5511777776666" */
+export function parsePeople(v: string | undefined): Map<string, Person> {
+  const people = new Map<string, Person>();
+  for (const item of (v ?? "").split(";")) {
+    const [name, raw] = item.split("=").map((s) => s.trim());
+    const number = digits(raw ?? "");
+    if (!name || number.length < 10) continue;
+    for (const n of brVariants(number)) people.set(n, { name, number });
+  }
+  return people;
+}
+
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
+  const people = parsePeople(env.PEOPLE);
   return {
     mode: env.AGENT_MODE?.trim() === "live" ? "live" : "simulate",
     botName: (env.BOT_NAME ?? "Vivi").trim(),
     phoneNumber: digits(env.VIVI_PHONE_NUMBER ?? ""),
     ownerNumbers: list(env.OWNER_NUMBERS, digits),
-    allowedSenders: list(env.ALLOWED_SENDERS, digits),
+    allowedSenders: new Set([...list(env.ALLOWED_SENDERS, digits), ...people.keys()]),
+    people,
     instinctNumbers: list(env.INSTINCT_NUMBERS, digits),
     allowedGroups: list(env.ALLOWED_GROUPS, (s) => s.toLowerCase()),
     anthropicApiKey: env.ANTHROPIC_API_KEY ?? "",

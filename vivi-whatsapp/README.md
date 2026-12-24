@@ -30,6 +30,7 @@ Digite direto no Railway. Nunca mande chaves no chat.
 | `VIVI_PHONE_NUMBER` | `5511927504724` |
 | `OWNER_NUMBERS` | seu WhatsApp pessoal, só números com 55 (ex.: `5511999998888`) |
 | `ALLOWED_SENDERS` | quem pode falar com a Vivi no privado (você), separados por vírgula |
+| `PEOPLE` | outras pessoas liberadas no privado, ex.: `Camila=5511999998888;Gustavo=5511777776666`. Cada uma tem conversa e notas próprias e não acessa a liga. Para poder pedir envios, o número também precisa estar em `OWNER_NUMBERS` |
 | `ALLOWED_GROUPS` | deixe vazio por enquanto (passo 5) |
 | `ANTHROPIC_API_KEY` | sua chave da Anthropic (console.anthropic.com → API keys) |
 | `SEND_API_TOKEN` | opcional, só para o Instinct pedir envios; uma senha longa (24+ caracteres) |
@@ -87,7 +88,7 @@ Authorization: Bearer <SEND_API_TOKEN>
 - Se o contato for o próprio Felipe, as respostas dele contam para o pedido, menos as que começam com "Vivi".
 
 ## Limites de segurança
-- Grupos fora de `ALLOWED_GROUPS` e privados fora de `ALLOWED_SENDERS` são ignorados.
+- Grupos fora de `ALLOWED_GROUPS` e privados fora de `ALLOWED_SENDERS` e `PEOPLE` são ignorados.
 - No máximo 60 respostas por hora e 20 mensagens por dia para outros números (`MAX_OUTBOUND_PER_DAY`).
 - Só os números em `OWNER_NUMBERS` e `INSTINCT_NUMBERS` podem pedir envio para outros números.
 - A simulação de trading é de brincadeira: nada de dinheiro real.
