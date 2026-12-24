@@ -9,7 +9,7 @@ import { Agent } from "./agent.ts";
 import { digits, loadConfig } from "./config.ts";
 import { Store } from "./db.ts";
 import { cleanMentions, extractIncoming, type BotIds } from "./extract.ts";
-import { decide, isOwner, looksLikeRequest, looksLikeTrade } from "./gate.ts";
+import { decide, isOwner, looksLikeTrade, seemsInstinct } from "./gate.ts";
 import { loadStart, resolveTrader } from "./league.ts";
 import { Tasks, type SendResult } from "./tasks.ts";
 import { startRoutines } from "./routines.ts";
@@ -96,9 +96,9 @@ async function handle(raw: any): Promise<void> {
   }
   if (d.action === "ignore") {
     if (d.reason === "not_called" && m.isGroup) log("grupo: mensagem sem chamar a Vivi");
-    else if (d.reason === "sender_not_allowed" && looksLikeRequest(m.text)) {
+    else if (d.reason === "sender_not_allowed" && seemsInstinct(m.text, raw.verifiedBizName || m.senderName)) {
       // Única exceção à regra de não registrar números: sem isto não dá para saber qual número liberar em INSTINCT_NUMBERS.
-      log(`PEDIDO PARA VIVI de remetente não liberado: ${m.senderNumber || "sem número"} (id ${m.chatId})`);
+      log(`mensagem do Instinct (?) de remetente não liberado: ${m.senderNumber || "sem número"} (id ${m.chatId})`);
     } else if (d.reason !== "from_me") log("ignored", d.reason);
     return;
   }

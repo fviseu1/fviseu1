@@ -36,8 +36,8 @@ export function looksLikeTrade(text: string): boolean {
     || /^quanto (t[aá]|est[aá]|vale|custa)(?![\p{L}\d])/u.test(t);
 }
 
-/** Pedido no formato combinado com o Instinct ("PEDIDO PARA VIVI ..."). */
-export const looksLikeRequest = (text: string) => /^\W*pedido\s+para\s+(a\s+)?vivi(?![\p{L}\d])/iu.test(text);
+/** Parece vir do Instinct: tem "PEDIDO PARA VIVI" no texto ou o perfil se chama Instinct. Serve só para o log dizer qual número liberar; não libera ninguém. */
+export const seemsInstinct = (text: string, name = "") => /pedido\s+para\s+(a\s+)?vivi(?![\p{L}\d])/iu.test(text) || /^\s*instinct\b/i.test(name);
 
 /** Mensagem privada vinda do Instinct (pelo número ou pelo LID). */
 export const isInstinct = (cfg: Config, m: Incoming) =>
