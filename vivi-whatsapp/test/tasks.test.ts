@@ -55,6 +55,7 @@ test("remetente não liberado que parece o Instinct: pelo pedido ou pelo nome do
   assert.ok(seemsInstinct("*Pedido para a Vivi*"));
   assert.ok(seemsInstinct("me manda uma coisa que não pode escapar", "Instinct"));
   assert.ok(!seemsInstinct("oi, tudo bem?", "Camila"));
+  assert.ok(!seemsInstinct("Seu código de verificação é 000000.", "Instinct Sign-in"));
 });
 
 test("número: assume Brasil só quando faz sentido", () => {
