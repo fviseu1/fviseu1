@@ -5,13 +5,13 @@ import { Store } from "../src/db.ts";
 import { extractIncoming, packMessage, unpackMessage } from "../src/extract.ts";
 import { Hold, MARGIN_MS, RECHECK_MS } from "../src/hold.ts";
 
-function setup() {
+function setup(strict = true) {
   const store = new Store(":memory:");
   const clock = { t: 1_000_000 };
   const done: [string, boolean][] = [];
   let checks = 0;
   let answer: () => void = () => {};
-  const hold = new Hold({ store, log: () => {}, connected: () => true, now: () => clock.t, check: async () => { checks++; answer(); }, replay: async (d, more) => void done.push([d, more]) });
+  const hold = new Hold({ store, log: () => {}, connected: () => true, strict: () => strict, now: () => clock.t, check: async () => { checks++; answer(); }, replay: async (d, more) => void done.push([d, more]) });
   return { store, clock, done, hold, checks: () => checks, onCheck: (f: () => void) => { answer = f; } };
 }
 
@@ -61,4 +61,14 @@ test("mensagem guardada volta igual, com o número alternativo", () => {
   const bot = { pn: "1", lid: "2" };
   assert.deepEqual(extractIncoming(back, bot), extractIncoming(raw as any, bot));
   assert.equal(extractIncoming(back, bot)!.senderNumber, "5531977770002");
+});
+
+test("sem o modo estrito, respostas saem durante a restrição, mas só depois de saber o estado", async () => {
+  const s = setup(false);
+  assert.equal(s.hold.keep("ana", () => "1"), true); // ainda sem resposta do WhatsApp
+  s.hold.update({ isActive: true, timeEnforcementEnds: new Date(s.clock.t + 3600_000) });
+  assert.deepEqual([s.hold.locked(), s.hold.blocked()], [true, false]);
+  assert.equal(s.hold.keep("bia", () => "2"), false);
+  await s.hold.tick();
+  assert.deepEqual(s.done, [["1", false]]);
 });

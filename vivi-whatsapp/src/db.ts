@@ -140,6 +140,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, requester_chat TEXT NOT NULL, contact_number TEXT NOT NULL, contact_jid TEXT NOT NULL, contact_lid TEXT NOT NULL DEFAULT '', contact_name TEXT NOT NULL, objective TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', out_count INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, last_in_at INTEGER NOT NULL DEFAULT 0, handled_at INTEGER NOT NULL DEFAULT 0, due_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS interest (day TEXT NOT NULL, trader TEXT NOT NULL, amount REAL NOT NULL, rate REAL NOT NULL, PRIMARY KEY (day, trader));
       CREATE TABLE IF NOT EXISTS consults (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, name TEXT NOT NULL, number TEXT NOT NULL, summary TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS inbound (chat_id TEXT PRIMARY KEY, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS deferred (id INTEGER PRIMARY KEY AUTOINCREMENT, requester_chat TEXT NOT NULL, input TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS held (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, text TEXT NOT NULL, sent_at INTEGER, created_at INTEGER NOT NULL);
     `);
@@ -197,6 +199,28 @@ export class Store {
   held(): { id: number; chat_id: string; data: string }[] {
     this.db.prepare("DELETE FROM held WHERE created_at < ?").run(Date.now() - 24 * 3600_000);
     return this.db.prepare("SELECT id, chat_id, data FROM held ORDER BY id").all() as { id: number; chat_id: string; data: string }[];
+  }
+
+  /** Quem já escreveu no privado da Vivi: responder a essa pessoa não é abrir conversa nova. */
+  noteInbound(...chatIds: string[]): void {
+    for (const c of new Set(chatIds.filter(Boolean))) this.db.prepare("INSERT INTO inbound (chat_id, at) VALUES (?, ?) ON CONFLICT (chat_id) DO UPDATE SET at = excluded.at").run(c, Date.now());
+  }
+
+  hasInbound(chatId: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM inbound WHERE chat_id = ?").get(chatId);
+  }
+
+  /** Pedidos que esperam o WhatsApp liberar contatos novos. */
+  defer(requesterChat: string, input: unknown): void {
+    this.db.prepare("INSERT INTO deferred (requester_chat, input) VALUES (?, ?)").run(requesterChat, JSON.stringify(input));
+  }
+
+  deferred(): { id: number; requester_chat: string; input: string }[] {
+    return this.db.prepare("SELECT * FROM deferred ORDER BY id").all() as { id: number; requester_chat: string; input: string }[];
+  }
+
+  dropDeferred(id: number): void {
+    this.db.prepare("DELETE FROM deferred WHERE id = ?").run(id);
   }
 
   dropHeld(id: number): void {

@@ -102,7 +102,7 @@ let lastPrivateAt = 0;
 async function sendNow(jid: string, text: string, quoted?: any): Promise<void> {
   if (!sock) throw new Error("WhatsApp desconectado");
   if (!cfg.privateChats && !jid.endsWith("@g.us")) throw new Error("privado desligado (PRIVATE_CHATS)");
-  if (!jid.endsWith("@g.us") && hold.locked()) throw new Error("privado pausado pelo WhatsApp");
+  if (!jid.endsWith("@g.us") && !canSendTo(jid)) throw new Error("privado pausado pelo WhatsApp");
   await sock.presenceSubscribe(jid).catch(() => {});
   await sock.sendPresenceUpdate("composing", jid).catch(() => {});
   await sleep(typingDelay(text));
@@ -130,14 +130,17 @@ const sendToNumber = async (toNumber: string, text: string) => (await sendToNew(
 
 const hold = new Hold({
   store, log, connected: () => connected,
+  strict: () => store.jobAt("hold-replies") != null,
   check: () => sock!.fetchAccountReachoutTimelock(),
   replay: (data, more) => {
     const raw = unpackMessage(data);
     return enqueue(raw.key?.remoteJid ?? "", () => handle(raw, { replay: true, more }));
   },
 });
+/** Com a restrição ativa, só dá para responder a quem já escreveu. */
+const canSendTo = (jid: string) => !hold.blocked() && (!hold.locked() || store.hasInbound(jid));
 const QUIET_START_MS = 60_000; // logo depois de conectar, a Vivi não puxa conversa: só envia a fila depois disso
-const tasks = new Tasks({ store, cfg, log, run: (r, content) => agent.runCustom(r, content), sendNew: sendToNew, send: (jid, text) => sendWithTyping(jid, text), ready: () => connected && cfg.privateChats && !hold.locked() && Date.now() - connectedAt > QUIET_START_MS });
+const tasks = new Tasks({ store, cfg, log, run: (r, content) => agent.runCustom(r, content), sendNew: sendToNew, send: (jid, text) => sendWithTyping(jid, text), ready: () => connected && cfg.privateChats && !hold.blocked() && Date.now() - connectedAt > QUIET_START_MS, newLocked: () => hold.locked(), canSend: canSendTo });
 const open = new OpenChats({ store, cfg, log, run: (r, content) => agent.runCustom(r, content), flush: () => tasks.flush() });
 // Ao religar o privado depois da queda de 31/12, o que tinha ficado na fila não sai.
 if (cfg.mode === "live" && cfg.privateChats && store.claimJob("private-relaunch-2026-12-31")) log(`privado religado: ${store.dropUnsent()} aviso(s) antigo(s) descartado(s)`);
@@ -146,7 +149,8 @@ async function handle(raw: any, opts: { replay?: boolean; more?: boolean } = {})
   const m = extractIncoming(raw, bot);
   if (!m) return;
   if (cfg.mode === "live" && cfg.privateChats && !m.isGroup && !m.fromMe && (m.text.trim() || m.media)) {
-    if (opts.replay ? hold.locked() && hold.keep(m.chatId, () => packMessage(raw)) : hold.keep(m.chatId, () => packMessage(raw))) return;
+    if (opts.replay ? hold.blocked() && hold.keep(m.chatId, () => packMessage(raw)) : hold.keep(m.chatId, () => packMessage(raw))) return;
+    store.noteInbound(m.chatId, m.senderNumber && `${m.senderNumber}@s.whatsapp.net`);
   }
   if (!m.isGroup && !m.senderNumber && m.chatId.endsWith("@lid")) {
     // O WhatsApp às vezes entrega só o id interno (LID): procura o número real para o portão reconhecer.
@@ -361,6 +365,8 @@ async function connect(): Promise<void> {
       clearTimeout(watchdog);
       const code = (lastDisconnect?.error as any)?.output?.statusCode;
       if (code === DisconnectReason.loggedOut) {
+        // Caiu com a restrição ativa: a partir do próximo pareamento, nem respostas saem enquanto houver restrição.
+        if (cfg.privateChats && hold.locked() && store.claimJob("hold-replies")) log("caiu durante a restrição: da próxima vez o privado inteiro espera");
         log("A Vivi foi desconectada no celular. Apague a pasta data/auth e pareie de novo.");
         return;
       }

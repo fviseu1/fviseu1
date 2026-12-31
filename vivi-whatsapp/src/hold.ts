@@ -1,7 +1,8 @@
 // Pausa do privado quando o WhatsApp restringe a conta ("reachout timelock").
 //
-// Com a restrição ativa, qualquer envio no privado pode remover a Vivi dos aparelhos conectados. Então as mensagens
-// privadas que chegam ficam guardadas (nem "lida" ela marca) e são tratadas aos poucos quando o WhatsApp liberar.
+// Com a restrição ativa, contato novo sempre espera. Respostas a quem já escreveu saem (escolha do Felipe em 31/12/2026),
+// até isso derrubar a Vivi uma vez: daí em diante (strict) as mensagens privadas ficam guardadas, nem "lida" ela marca,
+// e são tratadas aos poucos quando o WhatsApp liberar.
 
 export interface TimeLock {
   isActive?: boolean;
@@ -17,6 +18,7 @@ export interface HoldDeps {
   log: (...a: unknown[]) => void;
   check: () => Promise<unknown>; // consulta a restrição; a resposta chega em update()
   connected: () => boolean;
+  strict: () => boolean; // true: durante a restrição, nem respostas saem
   replay: (data: string, more: boolean) => Promise<void>; // more: há outra mensagem da mesma conversa depois desta
   now?: () => number;
 }
@@ -35,12 +37,15 @@ export class Hold {
   }
 
   private now = () => this.d.now?.() ?? Date.now();
+  /** Restrição ativa (ou ainda desconhecida): nada para contato novo. */
   locked = (): boolean => this.until > 0;
+  /** Nem respostas podem sair. */
+  blocked = (): boolean => this.until === Infinity || (this.locked() && this.d.strict());
 
   update(lock: TimeLock): void {
     const was = this.until;
     this.until = lock.isActive ? (lock.timeEnforcementEnds?.getTime() || this.now() + 3600_000) + MARGIN_MS : 0;
-    if (was !== this.until) this.d.log(this.until ? `privado pausado pelo WhatsApp até ${new Date(this.until).toISOString()}` : "privado liberado pelo WhatsApp");
+    if (was !== this.until) this.d.log(this.until ? `${this.d.strict() ? "privado pausado" : "contatos novos pausados"} pelo WhatsApp até ${new Date(this.until).toISOString()}` : "privado liberado pelo WhatsApp");
   }
 
   /** Ao conectar: não envia nada no privado até saber se há restrição. */
@@ -53,7 +58,7 @@ export class Hold {
   /** true se a mensagem ficou guardada: há restrição, ou outra da mesma conversa ainda na espera. */
   keep(chatId: string, data: () => string): boolean {
     const held = this.d.store.held();
-    if (!this.locked() && !held.some((h) => h.chat_id === chatId)) return false;
+    if (!this.blocked() && !held.some((h) => h.chat_id === chatId)) return false;
     if (held.length < MAX_HELD) this.d.store.hold(chatId, data());
     this.d.log(`mensagem privada guardada (${Math.min(held.length + 1, MAX_HELD)} na espera)`);
     return true;
@@ -66,8 +71,8 @@ export class Hold {
     try {
       const now = this.now();
       if (this.locked()) {
-        if ((this.until === Infinity || now >= this.until) && now - this.checkedAt >= RECHECK_MS) await this.recheck();
-        return;
+        if ((this.until === Infinity || now >= this.until) && now - this.checkedAt >= RECHECK_MS) return await this.recheck();
+        if (this.blocked()) return;
       }
       const [first, ...rest] = this.d.store.held();
       if (!first) return;

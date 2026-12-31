@@ -103,8 +103,9 @@ Authorization: Bearer <SEND_API_TOKEN>
 - Limites: 15 respostas por hora por pessoa, 40 por hora e 150 por dia no total, 15 perguntas por dia ao Felipe.
 
 ## Quando o WhatsApp restringe a conta
-Ao conectar, a Vivi consulta se há restrição a conversas novas. Enquanto houver, ela não envia nada no privado: guarda o que chegar
-(até 24 h) e trata aos poucos quando o WhatsApp liberar, inclusive os pedidos do Instinct. Os grupos seguem normais.
+Ao conectar, a Vivi consulta se há restrição. Enquanto houver, ela só responde a quem já escreveu para ela; pedidos para contato novo
+ficam guardados e saem quando liberar, entre 9h e 22h. Se ela for removida durante uma restrição, passa a guardar todo o privado
+(até 24 h) nas próximas. Os grupos seguem normais.
 
 ## Limites de segurança
 - Grupos fora de `ALLOWED_GROUPS` são ignorados. Privados fora de `ALLOWED_SENDERS` e `PEOPLE` também, a não ser com `PRIVATE_CHATS=all`.

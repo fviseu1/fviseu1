@@ -245,3 +245,23 @@ test("fila: uma conversa que falha não trava as outras e desiste após 3 tentat
   assert.deepEqual(sent, ["boa"]);
   assert.equal(tries, 3);
 });
+
+test("restrição: contato novo fica guardado e sai uma vez, em horário comercial, com aviso a quem pediu", async () => {
+  const store = new Store(":memory:");
+  const sent: string[] = [];
+  let locked = true;
+  let now = Date.parse("2027-01-01T01:00:00Z"); // 22h em Brasília
+  const steps: Step[] = [open];
+  const tasks = new Tasks({ store, cfg, log: () => {}, now: () => now, newLocked: () => locked, canSend: (c) => !locked || c === CHAT, run: (r, c) => (steps.shift() ?? (async () => "NADA"))(r, c), sendNew: async (n) => { sent.push(n); return { ok: true, message: "ok", jid: `${n}@s.whatsapp.net`, lid: "" }; }, send: async (to) => void sent.push(to) });
+  store.queueMessage("dono", "pergunta");
+  await tasks.onInstinct(CHAT, "PEDIDO PARA VIVI");
+  assert.deepEqual(sent, [CHAT]); // só a resposta ao Instinct; o dono espera na fila
+  locked = false;
+  await tasks.tick();
+  assert.deepEqual(sent, [CHAT, "dono"]); // tarde da noite: ainda não
+  now = Date.parse("2027-01-01T12:00:00Z");
+  await tasks.tick();
+  await tasks.tick();
+  assert.deepEqual(sent, [CHAT, "dono", REST, CHAT]);
+  assert.equal(store.openTasks().length, 1);
+});

@@ -24,6 +24,8 @@ export interface TaskDeps {
   sendNew: (toNumber: string, text: string) => Promise<SendResult>; // primeira mensagem a um número (teto diário)
   send: (jid: string, text: string) => Promise<void>; // conversa já aberta
   ready?: () => boolean; // conectada e com o privado ligado; fora disso, nada é tratado nem enviado
+  newLocked?: () => boolean; // o WhatsApp não deixa abrir conversa nova agora
+  canSend?: (chatId: string) => boolean; // false: a mensagem fica na fila por enquanto
   now?: () => number;
 }
 
@@ -186,7 +188,7 @@ export class Tasks {
   }
 
   private list(): string {
-    return this.d.store.recentTasks().map((t) => `#${t.id} [${t.status === "open" ? "em aberto" : "encerrado"}] ${t.contact_name} (+${t.contact_number}): ${t.objective}`).join("\n") || "nenhum";
+    return this.d.store.recentTasks().map((t) => `#${t.id} [${t.status === "open" ? "em aberto" : "encerrado"}] ${t.contact_name} (+${t.contact_number}): ${t.objective}`).concat(this.d.store.deferred().map((x) => { const i = JSON.parse(x.input); return `[guardado, sai quando o WhatsApp liberar] ${i.contact_name}: ${i.objective}`; })).join("\n") || "nenhum";
   }
 
   /** O Felipe pede direto à Vivi, no privado: mesmas ferramentas, e o resultado volta para ele. */
@@ -206,6 +208,13 @@ export class Tasks {
       if (number === cfg.phoneNumber || cfg.instinctNumbers.has(number)) return "Esse número é da Vivi ou do Instinct; não abro pedido para ele.";
       const open = store.openTaskFor(number);
       if (open) return `Já existe o pedido #${open.id} em aberto com esse contato. Use message_contact.`;
+      if (this.d.newLocked?.()) {
+        const same = store.deferred().find((x) => toIntl(String(JSON.parse(x.input).to_number)) === number);
+        if (same) store.dropDeferred(same.id); // o pedido mais novo para o mesmo contato substitui o anterior
+        store.defer(chatId, input);
+        log("pedido guardado até o WhatsApp liberar contatos novos");
+        return "Ainda não enviei: o WhatsApp pausou contatos novos por algumas horas. O pedido está guardado e sai sozinho quando liberar, entre 9h e 22h. Diga isso a quem pediu; não precisa pedir de novo.";
+      }
       const text = String(input.first_message);
       const sent = await this.d.sendNew(number, text);
       if (!sent.ok) return `Não enviei: ${sent.message}`;
@@ -273,12 +282,26 @@ export class Tasks {
           if (now - t.last_in_at >= SETTLE_MS) await this.handleContact(t);
         } else if (now >= t.due_at) this.overdue(t);
       }
+      await this.runDeferred();
       await this.flush();
     } catch (e) {
       this.d.log("pedidos: erro no ciclo", e instanceof Error ? e.message.slice(0, 200) : "");
     } finally {
       this.busy = false;
     }
+  }
+
+  /** Um pedido guardado por ciclo, em horário comercial, quando contatos novos voltarem a ser permitidos. */
+  private async runDeferred(): Promise<void> {
+    const { store } = this.d;
+    const next = store.deferred()[0];
+    if (!next || this.d.newLocked?.()) return;
+    const hour = Number(new Date(this.now()).toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }));
+    if (hour < 9 || hour >= 22) return;
+    store.dropDeferred(next.id); // antes de enviar: nunca manda duas vezes
+    const input = JSON.parse(next.input);
+    const result = await this.taskTool(next.requester_chat, "start_task", input).catch((e) => `Não enviei: ${e instanceof Error ? e.message.slice(0, 120) : "erro"}`);
+    store.queueMessage(next.requester_chat, `Pedido guardado (${input.contact_name}): ${result}`);
   }
 
   private async handleContact(t: Task): Promise<void> {
@@ -330,7 +353,7 @@ export class Tasks {
 
   private flushing = false;
   private sendFails = new Map<number, number>();
-  private next = (skip: Set<string>) => this.d.store.unsentMessages().find((m) => !skip.has(m.chat_id));
+  private next = (skip: Set<string>) => this.d.store.unsentMessages().find((m) => !skip.has(m.chat_id) && this.d.canSend?.(m.chat_id) !== false);
   /** Envia os avisos a quem pediu, em ordem; se o WhatsApp estiver fora, tenta de novo no próximo ciclo. */
   async flush(): Promise<void> {
     if (this.flushing || this.d.ready?.() === false) return;
