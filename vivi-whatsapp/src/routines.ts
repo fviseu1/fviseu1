@@ -1,10 +1,11 @@
 // Rotinas automáticas da liga (horário de Brasília):
-// - seg a sex 9h, 12h, 16h: resumo de mercado no grupo
-// - seg a sex 19h: carteiras marcadas a mercado, ranking e link do dashboard
+// - dias de pregão da NYSE 9h, 12h, 16h: resumo de mercado no grupo (feriado ou dia calmo: só uma mensagem às 9h)
+// - dias de pregão 19h: carteiras marcadas a mercado, ranking e link do dashboard
 // - segunda 8h: balanços da semana e agenda macro EUA/Brasil
 // - todo dia 19h: guarda o valor de cada carteira (histórico do dashboard), mesmo em simulação
 
 import type { Agent } from "./agent.ts";
+import { isLightDay, isTradingDay } from "./calendar.ts";
 import type { Config } from "./config.ts";
 import type { Store } from "./db.ts";
 import { loadStart, markBooks, storeBooks, type MarkedBook } from "./league.ts";
@@ -31,8 +32,10 @@ export type JobKind = "market" | "report" | "weekly" | "snapshot";
 /** Quais rotinas cabem neste minuto (janela de 15 min para não perder por reinício). */
 export function dueJobs(t: SpTime): { key: string; kind: JobKind; hour: number }[] {
   const out: { key: string; kind: JobKind; hour: number }[] = [];
-  const weekday = t.weekday >= 1 && t.weekday <= 5;
+  const weekday = isTradingDay(t.date, t.weekday);
   if (t.minute >= 15) return out;
+  // feriado ou dia calmo: uma mensagem só, de manhã, que vale para o dia todo
+  if (isLightDay(t.date, t.weekday) && t.hour === 9) out.push({ key: `${t.date}-market-9`, kind: "market", hour: 9 });
   if (weekday && [9, 12, 16].includes(t.hour)) out.push({ key: `${t.date}-market-${t.hour}`, kind: "market", hour: t.hour });
   if (t.hour === 19) out.push({ key: `${t.date}-snapshot`, kind: "snapshot", hour: 19 });
   if (weekday && t.hour === 19) out.push({ key: `${t.date}-report`, kind: "report", hour: 19 });
@@ -65,6 +68,11 @@ Use get_portfolio e destaque ativos que estão nas carteiras da liga, se tiverem
 No máximo 8 linhas, estilo WhatsApp, sem links e sem recomendação. Comece com "📊 Update ${hour}h".`;
 }
 
+/** Dia sem pregão normal (feriado ou dia calmo): uma mensagem de manhã que vale para o dia todo. */
+export const lightDayTask = `Escreva a mensagem única de hoje para o grupo VEFT Investing: hoje não tem pregão normal, então não haverá updates ao longo do dia nem ranking à noite.
+Diga em uma linha por que hoje é diferente (feriado, véspera, dia sem pregão), e dê um resumo curto do que importa: como fechou o último pregão, o que está aberto ou fechado hoje e o que vem no próximo pregão. Use web_search e get_quote.
+No máximo 8 linhas, estilo WhatsApp, sem links e sem recomendação. Comece com "📊 Hoje".`;
+
 export const weeklyTask = `Escreva a agenda da semana para o grupo VEFT Investing.
 Use web_search: balanços desta semana (EUA e Brasil) com dia e se é antes ou depois do pregão, destacando os ativos que estão nas carteiras da liga (use get_portfolio);
 e os principais dados econômicos dos EUA e do Brasil da semana (dia e horário de Brasília).
@@ -94,7 +102,7 @@ export function startRoutines(deps: {
         }
         let text: string;
         if (job.kind === "report") text = rankingText(await snapshot(store, cfg, t.date), t.date, cfg.publicUrl);
-        else text = await agent.compose(job.kind === "market" ? marketTask(job.hour) : weeklyTask);
+        else text = await agent.compose(job.kind === "market" ? (isLightDay(t.date, t.weekday) ? lightDayTask : marketTask(job.hour)) : weeklyTask);
         if (text) await send(cfg.tradingGroup, text);
         log(`rotina ${job.kind} enviada`);
       } catch (e) {

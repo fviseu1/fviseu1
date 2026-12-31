@@ -168,3 +168,12 @@ test("combinados e quem é quem ficam gravados", async () => {
   assert.equal(s.notes("Ed Safdie").length, 1);
   assert.ok(s.removeNote(n2.id));
 });
+
+test("feriado e dia calmo: só a mensagem das 9h, sem updates nem ranking", () => {
+  const kinds = (date: string, weekday: number, hour: number) => dueJobs({ date, weekday, hour, minute: 0 }).map((j) => `${j.kind}${j.hour}`);
+  assert.deepEqual(kinds("2026-12-31", 4, 9), ["market9"]);
+  assert.deepEqual(kinds("2026-12-31", 4, 12), []);
+  assert.deepEqual(kinds("2026-12-31", 4, 19), ["snapshot19"]);
+  assert.deepEqual(kinds("2027-01-18", 1, 16), []);
+  assert.deepEqual(kinds("2027-01-04", 1, 12), ["market12"]);
+});
