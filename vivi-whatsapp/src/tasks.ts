@@ -144,6 +144,14 @@ export class Tasks {
     setInterval(() => void this.tick(), 5_000);
   }
 
+  /** Escreve primeiro ao Instinct, uma única vez por id, para ele soltar um pedido que ficou esperando resposta. */
+  async hello(chatId: string, id: string): Promise<void> {
+    if (!this.d.store.claimJob(`instinct-hello-${id}-${chatId}`)) return;
+    this.d.store.queueMessage(chatId, "Ok, pode mandar o pedido do Felipe.");
+    await this.flush();
+    this.d.log(this.d.store.unsentMessages().length ? "instinct: ok na fila" : "instinct: ok enviado");
+  }
+
   /** Mensagem do Instinct: abre, ajusta ou cancela pedidos, e responde se fizer sentido. */
   async onInstinct(chatId: string, text: string): Promise<void> {
     const { store, cfg, log } = this.d;

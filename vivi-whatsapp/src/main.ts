@@ -169,7 +169,8 @@ async function handle(raw: any): Promise<void> {
 
   if (d.kind === "instinct") {
     await sock?.readMessages([raw.key]).catch(() => {});
-    return tasks.onInstinct(m.chatId, m.text);
+    // Mesma conversa sempre pela mesma chave, venha a mensagem pelo número ou pelo LID.
+    return tasks.onInstinct(m.senderNumber ? `${m.senderNumber}@s.whatsapp.net` : m.chatId, m.text);
   }
 
   if (!keepContext) store.addMessage(m.chatId, "user", line);
@@ -271,6 +272,9 @@ async function connect(): Promise<void> {
       for (const n of cfg.instinctNumbers) {
         const lid = await sock!.signalRepository.lidMapping.getLIDForPN(`${n}@s.whatsapp.net`).catch(() => null);
         log(`canal do Instinct ligado${lid ? " (LID conhecido)" : ""}`);
+        // O Instinct pode segurar um pedido até a Vivi escrever. INSTINCT_HELLO_ID novo = ela escreve uma vez.
+        const hello = process.env.INSTINCT_HELLO_ID?.trim();
+        if (cfg.mode === "live" && hello) setTimeout(() => void tasks.hello(`${n}@s.whatsapp.net`, hello), 5000);
       }
       const groups = await sock!.groupFetchAllParticipating().catch(() => ({}));
       for (const g of Object.values(groups) as any[]) {

@@ -80,6 +80,7 @@ Authorization: Bearer <SEND_API_TOKEN>
 - `INSTINCT_NUMBERS`: número do Instinct que escreve no privado da Vivi (só dígitos, com DDI). Vazio desliga o canal.
 - Ele manda `PEDIDO PARA VIVI` com número, nome, objetivo e detalhes. A Vivi escreve ao contato sem pedir aprovação,
   conversa até resolver e devolve ao Instinct "Objetivo cumprido" ou "não cumprido", com o resumo.
+- Se ele estiver segurando um pedido até a Vivi escrever, ponha um valor novo em `INSTINCT_HELLO_ID`: ela manda um "ok" uma vez.
 - Quem controla esse número manda mensagens em nome do Felipe. Libere só o Instinct.
 - O contato nunca dá ordens: ao ler a resposta dele, a Vivi só pode responder a ele, perguntar ao Instinct ou encerrar.
 - Limites: 15 mensagens por pedido, 10 respostas de conversa por hora ao Instinct (evita laço entre robôs) e o teto diário

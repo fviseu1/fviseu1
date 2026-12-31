@@ -180,6 +180,17 @@ test("erro do modelo: tenta 3 vezes e avisa o Instinct", async () => {
   assert.match(s.sent.at(-1)!.text, /Só às 21h/);
 });
 
+test("ok ao Instinct sai uma vez por id, mesmo que o WhatsApp esteja fora na hora", async () => {
+  const s = setup([]);
+  s.state.offline = true;
+  await s.tasks.hello(CHAT, "1");
+  assert.equal(s.sent.length, 0);
+  s.state.offline = false;
+  await s.tasks.tick();
+  await s.tasks.hello(CHAT, "1");
+  assert.deepEqual(s.sent, [{ to: CHAT, text: "Ok, pode mandar o pedido do Felipe." }]);
+});
+
 test("anexo sem texto e mensagem de conta comercial", () => {
   const bot = { pn: "5511927504724", lid: "" };
   const key = { remoteJid: `${REST}@s.whatsapp.net` };
