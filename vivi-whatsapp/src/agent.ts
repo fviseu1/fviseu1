@@ -14,7 +14,7 @@ type Tool = Anthropic.Beta.BetaTool;
 const neutral = (json: string) => (baseCurrency() === "BRL" ? json : json.replace(/(Brl|_brl)"/g, '"'));
 type MessageParam = Anthropic.Beta.BetaMessageParam;
 
-const quoteTool: Tool = {
+export const quoteTool: Tool = {
   name: "get_quote",
   description:
     "Cotação real de ação (B3 ou EUA), ETF, índice, cripto, câmbio, opção americana ou futuro. Tickers da B3 como PETR4, VALE3, BOVA11; EUA como AAPL, NVDA, SPY; cripto BTC-USD; câmbio USDBRL=X ou 'dólar'; futuros MES=F, ES=F, GC=F; opção americana no formato OCC: ativo + AAMMDD + C/P + strike×1000 em 8 dígitos, ex.: MU270716C01000000 = MU call 1000 vencendo 16/07/2027 (1 contrato = 100 ações). Mostra a sessão (pregão, after-market, fechado) e o valor na moeda da liga.",

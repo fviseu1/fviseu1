@@ -329,18 +329,29 @@ export class Tasks {
   }
 
   private flushing = false;
+  private sendFails = new Map<number, number>();
+  private next = (skip: Set<string>) => this.d.store.unsentMessages().find((m) => !skip.has(m.chat_id));
   /** Envia os avisos a quem pediu, em ordem; se o WhatsApp estiver fora, tenta de novo no próximo ciclo. */
-  private async flush(): Promise<void> {
+  async flush(): Promise<void> {
     if (this.flushing || this.d.ready?.() === false) return;
     this.flushing = true;
     try {
-      for (let next = this.d.store.unsentMessages()[0]; next; next = this.d.store.unsentMessages()[0]) {
-        await this.d.send(next.chat_id, next.text);
+      const failed = new Set<string>(); // conversa que falhou agora: o resto dela espera, as outras seguem
+      for (let next = this.next(failed); next; next = this.next(failed)) {
+        try {
+          await this.d.send(next.chat_id, next.text);
+        } catch (e) {
+          this.d.log("mensagem da fila não saiu", e instanceof Error ? e.message.slice(0, 120) : "");
+          if (this.d.ready?.() === false) return; // caiu a conexão: não conta como falha
+          failed.add(next.chat_id);
+          const n = (this.sendFails.get(next.id) ?? 0) + 1;
+          this.sendFails.set(next.id, n);
+          if (n >= MAX_ATTEMPTS) this.d.store.markSent(next.id); // desiste, para não ficar insistindo com o WhatsApp
+          continue;
+        }
         this.d.store.markSent(next.id);
         this.d.store.addMessage(next.chat_id, "assistant", next.text);
       }
-    } catch (e) {
-      this.d.log("aviso a quem pediu não saiu, tento de novo", e instanceof Error ? e.message.slice(0, 120) : "");
     } finally {
       this.flushing = false;
     }

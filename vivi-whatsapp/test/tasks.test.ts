@@ -233,3 +233,15 @@ test("anexo sem texto e mensagem de conta comercial", () => {
   assert.equal(messageKind({ key, message: { messageContextInfo: {}, reactionMessage: { text: "x" } } } as any), "reactionMessage");
   assert.equal(messageKind({ key, messageStubType: 2 } as any), "sem conteúdo, código 2");
 });
+
+test("fila: uma conversa que falha não trava as outras e desiste após 3 tentativas", async () => {
+  const store = new Store(":memory:");
+  const sent: string[] = [];
+  let tries = 0;
+  const tasks = new Tasks({ store, cfg, log: () => {}, run: async () => "NADA", sendNew: async () => ({ ok: false, message: "" }), send: async (to) => { if (to === "ruim") { tries++; throw new Error("x"); } sent.push(to); } });
+  store.queueMessage("ruim", "a");
+  store.queueMessage("boa", "b");
+  for (let i = 0; i < 5; i++) await tasks.flush();
+  assert.deepEqual(sent, ["boa"]);
+  assert.equal(tries, 3);
+});

@@ -24,8 +24,8 @@ export function marketChatter(text: string): boolean {
   return /\?\s*$/.test(t) || /(?<![\p{L}\d])(bolsa|a[cç][aãoõ]o|a[cç][oõ]es|d[oó]lar|s&p|nasdaq|ibov|bitcoin|btc|fed|juros|treasury|t-bill|balan[cç]o|earnings|resultado|comprei|vendi|carteira|stop|ranking|liga|trade|short|call|put|op[cç][aã]o|etf|cripto|tarifa|infla[cç][aã]o|payroll|cpi)(?![\p{L}\d])/u.test(t);
 }
 
-/** group/private: conversa normal; instinct: pedido do Instinct; contact: resposta de quem a Vivi procurou a pedido dele. */
-export type Kind = "group" | "private" | "instinct" | "contact";
+/** group/private: conversa normal; instinct: pedido do Instinct; contact: resposta de quem a Vivi procurou a pedido dele; open: qualquer outra pessoa no privado. */
+export type Kind = "group" | "private" | "instinct" | "contact" | "open";
 export type Decision = { action: "ignore"; reason: string } | { action: "simulate"; kind: Kind } | { action: "live"; kind: Kind };
 
 /** "Vivi, ..." / "vivi ..." / "@Vivi ..." no começo da mensagem também chama a Vivi. */
@@ -55,7 +55,9 @@ export function decide(cfg: Config, m: Incoming, hasTask = false): Decision {
   if (m.fromMe) return { action: "ignore", reason: "from_me" };
   if (!m.isGroup && !cfg.privateChats) return { action: "ignore", reason: "private_off" };
   const contact = hasTask && !m.isGroup;
-  if (!m.text.trim() && !(contact && m.media)) return { action: "ignore", reason: "no_text" };
+  const known = !!m.senderNumber && cfg.allowedSenders.has(m.senderNumber);
+  const open = cfg.openPrivate && !m.isGroup && !known && !isInstinct(cfg, m) && /@(s\.whatsapp\.net|lid)$/.test(m.chatId);
+  if (!m.text.trim() && !((contact || open) && m.media)) return { action: "ignore", reason: "no_text" };
   if (cfg.mode === "live" && !cfg.anthropicApiKey) return { action: "ignore", reason: "missing_config" };
   if (m.isGroup) {
     if (!cfg.allowedGroups.has(m.chatId.toLowerCase())) return { action: "ignore", reason: "group_not_allowed" };
@@ -64,8 +66,10 @@ export function decide(cfg: Config, m: Incoming, hasTask = false): Decision {
   }
   if (isInstinct(cfg, m)) return { action: cfg.mode, kind: "instinct" };
   // Quem já fala com a Vivi (o Felipe) também pode ser o contato de um pedido; "Vivi, ..." continua sendo conversa normal.
-  if (contact && !(cfg.allowedSenders.has(m.senderNumber) && callsBot(m.text, cfg.botName))) return { action: cfg.mode, kind: "contact" };
-  if (!m.senderNumber || !cfg.allowedSenders.has(m.senderNumber)) return { action: "ignore", reason: "sender_not_allowed" };
+  if (contact && !(known && callsBot(m.text, cfg.botName))) return { action: cfg.mode, kind: "contact" };
+  // Quem se passa pelo Instinct não é atendido: ou é o número novo dele (o log avisa), ou é golpe.
+  if (open && !seemsInstinct(m.text, m.senderName)) return { action: cfg.mode, kind: "open" };
+  if (!known) return { action: "ignore", reason: "sender_not_allowed" };
   return { action: cfg.mode, kind: "private" };
 }
 

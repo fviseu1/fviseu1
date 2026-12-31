@@ -30,7 +30,7 @@ Digite direto no Railway. Nunca mande chaves no chat.
 | `VIVI_PHONE_NUMBER` | `5511927504724` |
 | `OWNER_NUMBERS` | seu WhatsApp pessoal, só números com 55 (ex.: `5511999998888`) |
 | `ALLOWED_SENDERS` | quem pode falar com a Vivi no privado (você), separados por vírgula |
-| `PEOPLE` | outras pessoas liberadas no privado, ex.: `Camila=5511999998888;Gustavo=5511777776666`. Só vale com `PRIVATE_CHATS=on`. Cada uma tem conversa e notas próprias e não acessa a liga. Para poder pedir envios, o número também precisa estar em `OWNER_NUMBERS` |
+| `PEOPLE` | outras pessoas liberadas no privado, ex.: `Camila=5511999998888;Gustavo=5511777776666`. Só vale com `PRIVATE_CHATS` em `on` ou `all`. Cada uma tem conversa e notas próprias e não acessa a liga. Para poder pedir envios, o número também precisa estar em `OWNER_NUMBERS` |
 | `ALLOWED_GROUPS` | deixe vazio por enquanto (passo 5) |
 | `ANTHROPIC_API_KEY` | sua chave da Anthropic (console.anthropic.com → API keys) |
 | `SEND_API_TOKEN` | opcional, só para o Instinct pedir envios; uma senha longa (24+ caracteres) |
@@ -79,7 +79,8 @@ Authorization: Bearer <SEND_API_TOKEN>
 
 ## Pedidos do Instinct pelo WhatsApp
 > **Desligado por padrão.** Em 31/12/2026 o WhatsApp removeu a Vivi dos aparelhos conectados ("device_removed") um segundo
-> depois de ela escrever no privado. Com `PRIVATE_CHATS` diferente de `on`, ela só funciona em grupos.
+> depois de ela escrever no privado. Sem `PRIVATE_CHATS`, ela só funciona em grupos. `on` liga o privado só
+> para quem está nas listas; `all` liga para qualquer pessoa. O risco de cair de novo, ou de bloquearem o número, continua.
 
 - `INSTINCT_NUMBERS`: número do Instinct que escreve no privado da Vivi (só dígitos, com DDI). Vazio desliga o canal.
 - Ele manda `PEDIDO PARA VIVI` com número, nome, objetivo e detalhes. A Vivi escreve ao contato sem pedir aprovação,
@@ -94,8 +95,15 @@ Authorization: Bearer <SEND_API_TOKEN>
   de contatos novos. Sem resposta em 4 h, avisa; depois de mais 48 h, encerra.
 - Se o contato for o próprio Felipe, as respostas dele contam para o pedido, menos as que começam com "Vivi".
 
+## Qualquer pessoa no privado (`PRIVATE_CHATS=all`)
+- A Vivi responde a quem escrever, como assistente virtual do Felipe. Essas pessoas não veem a liga, não pedem envios e não ficam sabendo nada dele.
+- Na dúvida, ela pergunta no WhatsApp do primeiro número de `OWNER_NUMBERS`: "Recebi esta mensagem de Fulano. É pra responder?".
+  Ele responde sim, não ou o que dizer. A pergunta vale 48 h.
+- Propaganda, códigos de acesso e mensagens automáticas ficam sem resposta.
+- Limites: 15 respostas por hora por pessoa, 40 por hora e 150 por dia no total, 15 perguntas por dia ao Felipe.
+
 ## Limites de segurança
-- Grupos fora de `ALLOWED_GROUPS` e privados fora de `ALLOWED_SENDERS` e `PEOPLE` são ignorados.
+- Grupos fora de `ALLOWED_GROUPS` são ignorados. Privados fora de `ALLOWED_SENDERS` e `PEOPLE` também, a não ser com `PRIVATE_CHATS=all`.
 - No máximo 60 respostas por hora e 20 mensagens por dia para outros números (`MAX_OUTBOUND_PER_DAY`).
 - Só os números em `OWNER_NUMBERS` e `INSTINCT_NUMBERS` podem pedir envio para outros números.
 - A simulação de trading é de brincadeira: nada de dinheiro real.

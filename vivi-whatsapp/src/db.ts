@@ -95,6 +95,17 @@ export interface Snapshot {
   total: number;
 }
 
+/** Pergunta ao dono: é para responder a esta pessoa? */
+export interface Consult {
+  id: number;
+  chat_id: string;
+  name: string;
+  number: string;
+  summary: string;
+  status: "open" | "answered" | "ignored";
+  created_at: number;
+}
+
 const PERSON_PREFIX = "pessoa:"; // dono de uma nota pessoal: "pessoa:<número>"
 
 export interface InterestRow {
@@ -128,6 +139,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS outbound (id INTEGER PRIMARY KEY AUTOINCREMENT, to_number TEXT NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, requester_chat TEXT NOT NULL, contact_number TEXT NOT NULL, contact_jid TEXT NOT NULL, contact_lid TEXT NOT NULL DEFAULT '', contact_name TEXT NOT NULL, objective TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', out_count INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, last_in_at INTEGER NOT NULL DEFAULT 0, handled_at INTEGER NOT NULL DEFAULT 0, due_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS interest (day TEXT NOT NULL, trader TEXT NOT NULL, amount REAL NOT NULL, rate REAL NOT NULL, PRIMARY KEY (day, trader));
+      CREATE TABLE IF NOT EXISTS consults (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, name TEXT NOT NULL, number TEXT NOT NULL, summary TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, text TEXT NOT NULL, sent_at INTEGER, created_at INTEGER NOT NULL);
     `);
   }
@@ -174,6 +186,32 @@ export class Store {
 
   markSent(id: number): void {
     this.db.prepare("UPDATE outbox SET sent_at = ? WHERE id = ?").run(Date.now(), id);
+  }
+
+  /** Descarta avisos que ficaram na fila (usado ao religar o privado depois de uma queda). */
+  dropUnsent(): number {
+    return Number(this.db.prepare("UPDATE outbox SET sent_at = 0 WHERE sent_at IS NULL").run().changes);
+  }
+
+  addConsult(c: Pick<Consult, "chat_id" | "name" | "number" | "summary">, now = Date.now()): Consult {
+    const r = this.db.prepare("INSERT INTO consults (chat_id, name, number, summary, created_at) VALUES (?, ?, ?, ?, ?)").run(c.chat_id, c.name, c.number, c.summary, now);
+    return this.db.prepare("SELECT * FROM consults WHERE id = ?").get(Number(r.lastInsertRowid)) as unknown as Consult;
+  }
+
+  openConsults(since: number): Consult[] {
+    return this.db.prepare("SELECT * FROM consults WHERE status = 'open' AND created_at > ? ORDER BY id").all(since) as unknown as Consult[];
+  }
+
+  consultsSince(since: number): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM consults WHERE created_at > ?").get(since) as { n: number }).n;
+  }
+
+  lastConsult(chatId: string): Consult | null {
+    return (this.db.prepare("SELECT * FROM consults WHERE chat_id = ? ORDER BY id DESC LIMIT 1").get(chatId) as unknown as Consult | undefined) ?? null;
+  }
+
+  closeConsult(id: number, status: "answered" | "ignored"): void {
+    this.db.prepare("UPDATE consults SET status = ? WHERE id = ?").run(status, id);
   }
 
   addMessage(chatId: string, role: Role, content: string): void {
