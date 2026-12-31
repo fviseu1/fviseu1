@@ -8,7 +8,9 @@ import type { Agent } from "./agent.ts";
 import { isLightDay, isTradingDay } from "./calendar.ts";
 import type { Config } from "./config.ts";
 import type { Store } from "./db.ts";
-import { loadStart, markBooks, storeBooks, type MarkedBook } from "./league.ts";
+import { markBooks, storeBooks, type MarkedBook } from "./league.ts";
+import { getAssetQuote } from "./market.ts";
+import { cashInterest, daysBetween, money, seasonStart } from "./season.ts";
 
 export interface SpTime {
   date: string; // AAAA-MM-DD
@@ -43,10 +45,10 @@ export function dueJobs(t: SpTime): { key: string; kind: JobKind; hour: number }
   return out;
 }
 
-const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const pct = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(2).replace(".", ",")}%`;
 
-export function rankingText(books: MarkedBook[], date: string, url: string): string {
+export function rankingText(books: MarkedBook[], date: string, url: string, currency = "BRL"): string {
+  const brl = (v: number) => money(v, currency);
   const [y, m, d] = date.split("-");
   const medals = ["🥇", "🥈", "🥉"];
   const lines = books.map((b, i) => `${medals[i] ?? `${i + 1}.`} ${b.trader}: ${brl(b.total)} (${pct(b.returnPct)})${b.stale ? " *" : ""}`);
@@ -54,10 +56,37 @@ export function rankingText(books: MarkedBook[], date: string, url: string): str
   return `*VEFT Investing · fechamento ${d}/${m}*\n${lines.join("\n")}${stale}${url ? `\n\nDashboard: ${url}/` : ""}`;
 }
 
+let lastRate: number | null = null;
+/** Taxa do T-bill de 3 meses (^IRX, em % a.a.), como fração. Se a cotação falhar, usa a última conhecida. */
+export async function tbillRate(fetchFn: typeof fetch = fetch): Promise<number | null> {
+  try {
+    lastRate = (await getAssetQuote("^IRX", fetchFn, 60 * 60_000)).price / 100;
+  } catch {}
+  return lastRate;
+}
+
+/** Credita os juros do caixa (T-bill, ACT/360) desde o último crédito de cada um. Roda uma vez por dia, às 19h. */
+export async function accrueInterest(store: Store, cfg: Config, date: string, rateFn = tbillRate): Promise<void> {
+  const s = cfg.season;
+  if (!s.cashYield || date < s.start) return;
+  const rate = await rateFn();
+  if (rate == null) return;
+  const names = cfg.participants.map((p) => p.name);
+  const books = storeBooks(store, names, cfg.initialCash, seasonStart(s));
+  const credited = store.interest();
+  for (const b of books.values()) {
+    const last = credited.filter((r) => r.trader === b.trader).at(-1)?.day;
+    if (last && last >= date) continue;
+    const days = last ? daysBetween(last, date) : 1;
+    store.addInterest({ day: date, trader: b.trader, amount: cashInterest(b.cash, rate, days), rate });
+  }
+}
+
 export async function snapshot(store: Store, cfg: Config, date: string): Promise<MarkedBook[]> {
   const names = cfg.participants.map((p) => p.name);
-  const books = await markBooks(storeBooks(store, names, cfg.initialCash, loadStart()), cfg.initialCash);
-  for (const b of books) store.saveSnapshot(date, b.trader, b.total);
+  await accrueInterest(store, cfg, date).catch(() => {});
+  const books = await markBooks(storeBooks(store, names, cfg.initialCash, seasonStart(cfg.season)), cfg.initialCash);
+  if (date >= cfg.season.start) for (const b of books) store.saveSnapshot(date, b.trader, b.total);
   return books;
 }
 
@@ -101,7 +130,7 @@ export function startRoutines(deps: {
           continue;
         }
         let text: string;
-        if (job.kind === "report") text = rankingText(await snapshot(store, cfg, t.date), t.date, cfg.publicUrl);
+        if (job.kind === "report") text = rankingText(await snapshot(store, cfg, t.date), t.date, cfg.publicUrl, cfg.season.currency);
         else text = await agent.compose(job.kind === "market" ? (isLightDay(t.date, t.weekday) ? lightDayTask : marketTask(job.hour)) : weeklyTask);
         if (text) await send(cfg.tradingGroup, text);
         log(`rotina ${job.kind} enviada`);

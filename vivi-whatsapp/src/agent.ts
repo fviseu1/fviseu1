@@ -3,24 +3,28 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Store } from "./db.ts";
 import { markBooks, proposeTrade, storeBooks, type LeagueStart, type Proposal } from "./league.ts";
-import { fxToBrl, getAssetQuote } from "./market.ts";
+import { baseCurrency, fxToBase, getAssetQuote } from "./market.ts";
+import { spTime } from "./routines.ts";
 import { nowLine, systemPrompt } from "./prompt.ts";
 import { digits, type Config } from "./config.ts";
 
 type Tool = Anthropic.Beta.BetaTool;
+
+/** Os campos internos terminam em Brl, mas guardam valores na moeda da liga: tira o sufixo para o modelo não se confundir. */
+const neutral = (json: string) => (baseCurrency() === "BRL" ? json : json.replace(/(Brl|_brl)"/g, '"'));
 type MessageParam = Anthropic.Beta.BetaMessageParam;
 
 const quoteTool: Tool = {
   name: "get_quote",
   description:
-    "Cotação real de ação (B3 ou EUA), ETF, índice, cripto, câmbio, opção americana ou futuro. Tickers da B3 como PETR4, VALE3, BOVA11; EUA como AAPL, NVDA, SPY; cripto BTC-USD; câmbio USDBRL=X ou 'dólar'; futuros MES=F, ES=F, GC=F; opção americana no formato OCC: ativo + AAMMDD + C/P + strike×1000 em 8 dígitos, ex.: MU270716C01000000 = MU call 1000 vencendo 16/07/2027 (1 contrato = 100 ações). Mostra a sessão (pregão, after-market, fechado) e o valor em reais.",
+    "Cotação real de ação (B3 ou EUA), ETF, índice, cripto, câmbio, opção americana ou futuro. Tickers da B3 como PETR4, VALE3, BOVA11; EUA como AAPL, NVDA, SPY; cripto BTC-USD; câmbio USDBRL=X ou 'dólar'; futuros MES=F, ES=F, GC=F; opção americana no formato OCC: ativo + AAMMDD + C/P + strike×1000 em 8 dígitos, ex.: MU270716C01000000 = MU call 1000 vencendo 16/07/2027 (1 contrato = 100 ações). Mostra a sessão (pregão, after-market, fechado) e o valor na moeda da liga.",
   input_schema: { type: "object", properties: { symbol: { type: "string" } }, required: ["symbol"], additionalProperties: false },
   strict: true,
 };
 const proposeTool = (names: string[]): Tool => ({
   name: "propose_trade",
   description:
-    "Prepara uma compra ou venda na liga com a cotação real de agora e confere caixa/posição. NÃO registra: depois mostre o preço e peça para a pessoa confirmar. Informe quantity OU brl_amount (o outro null).",
+    "Prepara uma compra ou venda na liga com a cotação real de agora e confere caixa/posição. NÃO registra: depois mostre o preço e peça para a pessoa confirmar. Informe quantity OU amount (o outro null).",
   input_schema: {
     type: "object",
     properties: {
@@ -28,9 +32,9 @@ const proposeTool = (names: string[]): Tool => ({
       side: { type: "string", enum: ["buy", "sell"] },
       symbol: { type: "string" },
       quantity: { type: ["number", "null"], description: "quantidade de ações/unidades" },
-      brl_amount: { type: ["number", "null"], description: "valor em reais a investir/vender" },
+      amount: { type: ["number", "null"], description: "valor a investir/vender, na moeda da liga (US$ na temporada 2027)" },
     },
-    required: ["trader", "side", "symbol", "quantity", "brl_amount"],
+    required: ["trader", "side", "symbol", "quantity", "amount"],
     additionalProperties: false,
   },
   strict: true,
@@ -49,7 +53,7 @@ const cancelTool = (names: string[]): Tool => ({
 });
 const portfolioTool: Tool = {
   name: "get_portfolio",
-  description: "Carteiras da liga marcadas a mercado em reais: caixa, posições, resultado e ranking. trader null traz todos.",
+  description: "Carteiras da liga marcadas a mercado na moeda da liga (US$ na temporada 2027): caixa, posições, resultado e ranking. trader null traz todos.",
   input_schema: { type: "object", properties: { trader: { type: ["string", "null"] } }, required: ["trader"], additionalProperties: false },
   strict: true,
 };
@@ -84,7 +88,7 @@ const forgetTool: Tool = {
 const structureTool = (names: string[]): Tool => ({
   name: "update_structure",
   description:
-    "Para estruturas que não têm cotação automática (OTC, títulos, futuros importados) ou para encerrar uma posição importada: action 'mark' grava o valor atual em reais; 'close' encerra pelo valor em reais recebido (negativo se pagou). Só com pedido explícito do dono da carteira e valor confirmado por ele.",
+    "Para estruturas que não têm cotação automática (OTC, títulos, futuros importados) ou para encerrar uma posição importada: action 'mark' grava o valor atual na moeda da liga; 'close' encerra pelo valor recebido, na moeda da liga (negativo se pagou). Só com pedido explícito do dono da carteira e valor confirmado por ele.",
   input_schema: {
     type: "object",
     properties: {
@@ -135,7 +139,12 @@ export interface TurnContext {
   onWorking?: () => Promise<void>; // avisa "Checando" na primeira consulta
   canSend: boolean; // só o dono, no privado
   sendMessage: (toNumber: string, text: string) => Promise<string>;
+  image?: { data: string; mediaType: string }; // foto que veio na mensagem atual (base64)
+  unprompted?: boolean; // ninguém chamou a Vivi: ela decide se vale comentar
 }
+
+/** Resposta da Vivi quando decide não comentar algo em que não foi chamada. */
+export const QUIET = "[silêncio]";
 
 /** Troca as instruções e as ferramentas do ciclo (usado pelos pedidos do Instinct, que não veem a liga). */
 export interface CustomRun {
@@ -170,20 +179,21 @@ export class Agent {
     switch (name) {
       case "get_quote": {
         const q = await getAssetQuote(String(input.symbol));
-        const fx = await fxToBrl(q.currency).catch(() => null);
-        return JSON.stringify({ ...q, price_brl: fx ? q.price * fx : null });
+        const fx = await fxToBase(q.currency).catch(() => null);
+        return JSON.stringify({ ...q, [`preco_em_${baseCurrency()}`]: fx ? q.price * fx : null });
       }
       case "propose_trade": {
         const trader = this.checkTrader(input, ctx);
+        if (spTime().date < this.cfg.season.start) return `A ${this.cfg.season.label} só abre para operar em ${this.cfg.season.start.split("-").reverse().join("/")}. Até lá não dá para registrar trades.`;
         const p = await proposeTrade(
           this.store,
-          { trader, side: input.side, symbol: String(input.symbol), qty: input.quantity ?? null, brlAmount: input.brl_amount ?? null },
+          { trader, side: input.side, symbol: String(input.symbol), qty: input.quantity ?? null, brlAmount: input.amount ?? null },
           this.names,
           this.cfg.initialCash,
           this.start,
         );
         this.store.setPending(trader, p);
-        return JSON.stringify({ status: "aguardando confirmação", ...p });
+        return neutral(JSON.stringify({ status: "aguardando confirmação", moeda_da_liga: baseCurrency(), ...p }));
       }
       case "confirm_trade": {
         const trader = this.checkTrader(input, ctx);
@@ -195,7 +205,7 @@ export class Agent {
           qty: p.qty, price: p.quote.price, fx: p.fx, mult: p.mult, session: p.quote.session, chat_id: ctx.chatId,
         });
         const book = storeBooks(this.store, this.names, this.cfg.initialCash, this.start).get(trader);
-        return JSON.stringify({ registrado: t, caixa_restante_brl: book?.cash });
+        return neutral(JSON.stringify({ registrado: t, moeda_da_liga: baseCurrency(), caixa_restante_brl: book?.cash }));
       }
       case "update_structure": {
         const trader = this.checkTrader(input, ctx);
@@ -204,7 +214,8 @@ export class Agent {
         if (!h) return `Não achei a posição ${input.holding_id} de ${trader}. Veja os ids com get_portfolio.`;
         if (h.kind === "legs" && input.action === "mark") return "Essa posição é marcada sozinha pela cotação; não precisa de marca manual.";
         this.store.addAdjustment({ trader, holding_id: h.id, type: input.action, value_brl: Number(input.value_brl) });
-        return input.action === "mark" ? `Nova marca de ${h.label}: R$ ${Number(input.value_brl).toFixed(2)}.` : `${h.label} encerrada por R$ ${Number(input.value_brl).toFixed(2)} (resultado R$ ${(Number(input.value_brl) - h.costBrl).toFixed(2)}).`;
+        const cur = baseCurrency();
+        return input.action === "mark" ? `Nova marca de ${h.label}: ${cur} ${Number(input.value_brl).toFixed(2)}.` : `${h.label} encerrada por ${cur} ${Number(input.value_brl).toFixed(2)} (resultado ${cur} ${(Number(input.value_brl) - h.costBrl).toFixed(2)}).`;
       }
       case "cancel_trade": {
         const trader = this.checkTrader(input, ctx);
@@ -213,7 +224,7 @@ export class Agent {
       case "get_portfolio": {
         const books = await markBooks(storeBooks(this.store, this.names, this.cfg.initialCash, this.start), this.cfg.initialCash);
         const f = input.trader ? books.filter((b) => b.trader.toLowerCase().includes(String(input.trader).toLowerCase())) : books;
-        return JSON.stringify({ ranking: books.map((b, i) => `${i + 1}. ${b.trader}`), carteiras: f, dashboard: this.cfg.publicUrl ? `${this.cfg.publicUrl}/` : null });
+        return neutral(JSON.stringify({ temporada: this.cfg.season.label, moeda_da_liga: baseCurrency(), ranking: books.map((b, i) => `${i + 1}. ${b.trader}`), carteiras: f, dashboard: this.cfg.publicUrl ? `${this.cfg.publicUrl}/` : null }));
       }
       case "link_sender": {
         const trader = String(input.trader);
@@ -255,14 +266,22 @@ export class Agent {
     const memo = notes.length
       ? `Combinados guardados (${ctx.trader ? `de ${ctx.trader} e do grupo` : "do grupo"}):\n${notes.map((n) => `#${n.id} ${n.trader ?? "Grupo"}${n.holding_id ? ` [${n.holding_id}]` : ""}: ${n.text}`).join("\n")}`
       : "Nenhum combinado guardado para essa pessoa ainda (veja também as notas das posições em get_portfolio).";
-    const who = ctx.trader ? `Quem te chamou agora: ${ctx.trader} (carteira ${ctx.trader} na liga).` : `Quem te chamou agora: ${ctx.senderName} (não identificado como participante da liga).`;
-    if (last && typeof last.content === "string") last.content += `\n\n${who}\n${memo}\n${nowLine(new Date())}`;
+    const who = ctx.unprompted
+      ? `Ninguém te chamou: a última mensagem, de ${ctx.trader ?? ctx.senderName}, foi para o grupo${ctx.image ? " (com a foto anexada)" : ""}. Entre na conversa só se tiver algo útil, certeiro e curto a acrescentar (um dado, a cotação, uma correção, um comentário sobre a foto, uma dúvida que você resolve). Não repita o que já foi dito, não puxe assunto à toa e não proponha trade sem pedirem. Se não for o caso, responda exatamente ${QUIET}.`
+      : ctx.trader ? `Quem te chamou agora: ${ctx.trader} (carteira ${ctx.trader} na liga).` : `Quem te chamou agora: ${ctx.senderName} (não identificado como participante da liga).`;
+    if (last && typeof last.content === "string") {
+      const text = `${last.content}\n\n${who}\n${memo}\n${nowLine(new Date())}`;
+      last.content = ctx.image
+        ? [{ type: "image", source: { type: "base64", media_type: ctx.image.mediaType as "image/jpeg", data: ctx.image.data } }, { type: "text", text }]
+        : text;
+    }
 
     const tools = [
       quoteTool, proposeTool(this.names), confirmTool(this.names), cancelTool(this.names), structureTool(this.names), portfolioTool, linkTool(this.names), noteTool(this.names), forgetTool, webSearchTool,
       ...(ctx.canSend ? [sendTool] : []),
     ];
-    return this.loop(messages, tools, ctx);
+    const out = await this.loop(messages, tools, ctx, 8, ctx.unprompted ? "espontânea" : "reply");
+    return ctx.unprompted && (!out || out.includes(QUIET)) ? "" : out;
   }
 
   /** Texto para as rotinas (resumo de mercado, agenda da semana). Sem trades nem envios. */

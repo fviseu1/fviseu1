@@ -1,6 +1,6 @@
 // Vivi no WhatsApp: conecta como aparelho conectado da linha da Vivi e responde quando chamada.
 
-import makeWASocket, { Browsers, DisconnectReason, fetchLatestBaileysVersion, useMultiFileAuthState, type WASocket } from "baileys";
+import makeWASocket, { Browsers, DisconnectReason, downloadMediaMessage, fetchLatestBaileysVersion, normalizeMessageContent, useMultiFileAuthState, type WASocket } from "baileys";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,15 +9,36 @@ import { Agent } from "./agent.ts";
 import { digits, loadConfig } from "./config.ts";
 import { Store } from "./db.ts";
 import { cleanMentions, extractIncoming, messageKind, type BotIds } from "./extract.ts";
-import { decide, isInstinct, isOwner, looksLikeTrade, seemsInstinct } from "./gate.ts";
-import { loadStart, resolveTrader } from "./league.ts";
+import { decide, isInstinct, isOwner, looksLikeTrade, marketChatter, seemsInstinct } from "./gate.ts";
+import { resolveTrader } from "./league.ts";
+import { setBaseCurrency } from "./market.ts";
+import { SEASONS, seasonStart } from "./season.ts";
 import { Tasks, type SendResult } from "./tasks.ts";
 import { startRoutines } from "./routines.ts";
-import { dashData, dashHtml } from "./dash.ts";
+import { archivedSeasons, dashData, dashHtml } from "./dash.ts";
 
 const cfg = loadConfig();
 const store = new Store(cfg.dataDir);
-const start = loadStart();
+const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
+
+// Virada de temporada: na primeira vez que a de 2027 sobe, guarda a de 2026 (painel congelado + cópia do banco) e zera a liga.
+const season = cfg.season;
+if (season.id !== "2026") {
+  const job = `season-${season.id}`;
+  if (store.jobAt(job) == null) {
+    const old = SEASONS["2026"];
+    setBaseCurrency(old.currency);
+    const frozen = await dashData(store, { ...cfg, season: old, initialCash: old.initialCash }, false).catch((e) => (log("arquivo 2026 falhou", e?.message), null));
+    if (frozen) writeFileSync(join(cfg.dataDir, "season-2026.json"), frozen);
+    store.backup(join(cfg.dataDir, `archive-2026-${Date.now()}.db`));
+    store.claimJob(job);
+    log(`temporada ${season.id}: 2026 arquivada e liga zerada`);
+  }
+  store.since = { at: store.jobAt(job)!, day: season.start };
+}
+if (existsSync(join(cfg.dataDir, "season-2026.json")) && season.id !== "2026") archivedSeasons.push({ id: "2026", label: SEASONS["2026"].label });
+setBaseCurrency(season.currency);
+const start = seasonStart(season);
 // histórico: a última marcação importada vira o primeiro ponto do gráfico
 if (start) {
   const have = new Set(store.snapshots().map((s) => `${s.day}|${s.trader}`));
@@ -27,12 +48,31 @@ if (start) {
 // combinado que o Tom fez no grupo antes da memória existir (21/12)
 if (store.claimJob("seed-tom-stop-2026-12-21")) store.addNote("Tom Barbosa", null, "Regra de stop do Tom (combinada no grupo em 21/12): stop móvel 7% abaixo da máxima desde a compra, nunca abaixo de 93% do preço de compra. Vale para as ações dele; atingiu, propor a venda para ele confirmar.");
 const agent = new Agent(store, cfg, start);
-const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
 let sock: WASocket | null = null;
 let bot: BotIds = { pn: cfg.phoneNumber, lid: "" };
 const queues = new Map<string, Promise<void>>(); // uma resposta por vez em cada chat
 let repliesThisHour: number[] = [];
+// Comentários espontâneos (sem chamarem a Vivi) no grupo da liga: no máximo 1 a cada 10 min e 12 por dia.
+let unpromptedAt: number[] = [];
+const canChimeIn = () => {
+  const now = Date.now();
+  unpromptedAt = unpromptedAt.filter((t) => t > now - 86_400_000);
+  return unpromptedAt.length < 12 && !unpromptedAt.some((t) => t > now - 10 * 60_000);
+};
+
+/** Baixa a foto da mensagem (até 5 MB) para a Vivi ver. */
+async function imageOf(raw: any): Promise<{ data: string; mediaType: string } | undefined> {
+  const img = normalizeMessageContent(raw.message)?.imageMessage;
+  if (!img || Number(img.fileLength ?? 0) > 5_000_000) return undefined;
+  try {
+    const buf = (await downloadMediaMessage(raw, "buffer", {})) as Buffer;
+    const mediaType = /png|webp|gif/.test(img.mimetype ?? "") ? img.mimetype!.split(";")[0] : "image/jpeg";
+    return { data: buf.toString("base64"), mediaType };
+  } catch {
+    return undefined;
+  }
+}
 const MAX_REPLIES_PER_HOUR = 60;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -81,9 +121,10 @@ async function handle(raw: any): Promise<void> {
   }
   const name = trader ?? (m.senderName?.trim() || (m.senderNumber ? `+${m.senderNumber}` : "Alguém"));
   const quote = m.quotedText ? ` [respondendo a ${m.quotedFromBot ? "você (Vivi)" : "uma mensagem"}: "${m.quotedText.slice(0, 300)}"]` : "";
-  const line = `${name}: ${cleanMentions(m.text, bot, cfg.botName)}${quote}`;
-  // Nos grupos permitidos a Vivi guarda toda a conversa (texto), para ter contexto quando for chamada.
-  const keepContext = m.isGroup && cfg.allowedGroups.has(m.chatId) && !m.fromMe && !!m.text.trim();
+  const hasImage = !!normalizeMessageContent(raw.message)?.imageMessage;
+  const line = `${name}: ${hasImage ? "[foto] " : ""}${cleanMentions(m.text, bot, cfg.botName) || (hasImage ? "(sem legenda)" : "")}${quote}`;
+  // Nos grupos permitidos a Vivi guarda toda a conversa (texto e aviso de foto), para ter contexto quando for chamada.
+  const keepContext = m.isGroup && cfg.allowedGroups.has(m.chatId) && !m.fromMe && (!!m.text.trim() || hasImage);
   if (keepContext) store.addMessage(m.chatId, "user", line);
 
   const task = m.isGroup ? null : store.openTaskFor(m.senderNumber, m.senderId ?? "", m.chatId);
@@ -93,6 +134,14 @@ async function handle(raw: any): Promise<void> {
     const confirming = m.text.trim().length <= 40 && !!trader && store.hasPending(trader);
     const tradeAsk = m.isGroup && m.chatId === cfg.tradingGroup && looksLikeTrade(m.text);
     if (confirming || tradeAsk) d = decide(cfg, { ...m, mentionsBot: true });
+  }
+  // No grupo da liga, foto ou conversa de mercado: a Vivi olha e decide se vale comentar.
+  let unprompted = false;
+  if (m.isGroup && m.chatId === cfg.tradingGroup && !m.fromMe && d.action === "ignore" && (d.reason === "not_called" || (d.reason === "no_text" && hasImage))) {
+    if ((hasImage || marketChatter(m.text)) && canChimeIn()) {
+      d = decide(cfg, { ...m, text: m.text || "[foto]", mentionsBot: true });
+      unprompted = d.action !== "ignore";
+    }
   }
   if (d.action === "ignore") {
     if (d.reason === "not_called" && m.isGroup) log("grupo: mensagem sem chamar a Vivi");
@@ -131,10 +180,16 @@ async function handle(raw: any): Promise<void> {
       senderName: name,
       senderId: m.senderId ?? "",
       trader,
-      onWorking: () => sendWithTyping(m.chatId, "Checando 👀"),
+      onWorking: unprompted ? undefined : () => sendWithTyping(m.chatId, "Checando 👀"),
       canSend: !m.isGroup && isOwner(cfg, m.senderNumber),
       sendMessage: sendToNumber,
+      image: hasImage ? await imageOf(raw) : undefined,
+      unprompted,
     });
+    if (unprompted) {
+      unpromptedAt.push(Date.now());
+      log(reply ? "grupo: comentou sem ser chamada" : "grupo: olhou e ficou quieta");
+    }
     if (!reply) return;
     await sendWithTyping(m.chatId, reply, raw);
     store.addMessage(m.chatId, "assistant", reply);
@@ -256,6 +311,9 @@ createServer(async (req, res) => {
   if (req.url === "/health") return void res.end("ok");
   if (req.method === "GET" && (req.url === "/" || req.url === "/index.html")) {
     return void res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" }).end(dashHtml);
+  }
+  if (req.method === "GET" && req.url === "/api/dash/2026" && archivedSeasons.length) {
+    return void res.writeHead(200, { "content-type": "application/json", "cache-control": "max-age=3600" }).end(readFileSync(join(cfg.dataDir, "season-2026.json")));
   }
   if (req.method === "GET" && req.url === "/api/dash") {
     try {

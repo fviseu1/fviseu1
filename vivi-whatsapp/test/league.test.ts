@@ -177,3 +177,37 @@ test("feriado e dia calmo: só a mensagem das 9h, sem updates nem ranking", () =
   assert.deepEqual(kinds("2027-01-18", 1, 16), []);
   assert.deepEqual(kinds("2027-01-04", 1, 12), ["market12"]);
 });
+
+test("temporada 2027: começa zerada em US$, caixa rende T-bill e o passado fica de fora", async () => {
+  const { loadConfig } = await import("../src/config.ts");
+  const { accrueInterest } = await import("../src/routines.ts");
+  const { cashInterest, daysBetween } = await import("../src/season.ts");
+  const cfg = loadConfig({ PARTICIPANTS: "Ana;Beto" });
+  assert.equal(cfg.season.currency, "USD");
+  assert.equal(cfg.season.start, "2027-01-04");
+  const store = new Store(":memory:");
+  store.addLeagueTrade({ trader: "Ana", side: "buy", symbol: "AAPL", name: "Apple", currency: "USD", qty: 10, price: 200, fx: 5.5, mult: 1, session: "pregão", chat_id: "g" }, 1000);
+  store.saveSnapshot("2026-12-30", "Ana", 1_100_000);
+  store.since = { at: 2000, day: "2027-01-04" };
+  assert.equal(store.leagueTrades().length, 0);
+  assert.equal(store.snapshots().length, 0);
+  const rate = async () => 0.036;
+  await accrueInterest(store, cfg, "2026-12-31", rate); // antes do início: nada
+  assert.equal(store.interest().length, 0);
+  await accrueInterest(store, cfg, "2027-01-04", rate);
+  await accrueInterest(store, cfg, "2027-01-04", rate); // mesmo dia não credita duas vezes
+  await accrueInterest(store, cfg, "2027-01-07", rate); // pulou dias: credita os 3
+  const ana = store.interest().filter((r) => r.trader === "Ana");
+  assert.equal(ana.length, 2);
+  assert.ok(Math.abs(ana[0].amount - 100) < 1e-6); // 1M × 3,6% / 360
+  assert.ok(Math.abs(ana[1].amount - cashInterest(1_000_100, 0.036, 3)) < 1e-6);
+  const b = storeBooks(store, ["Ana", "Beto"], cfg.initialCash, null).get("Ana")!;
+  assert.ok(Math.abs(b.cash - (1_000_000 + ana[0].amount + ana[1].amount)) < 1e-6);
+  assert.equal(cashInterest(-5000, 0.04, 10), 0);
+  assert.equal(daysBetween("2027-01-01", "2027-01-04"), 3);
+});
+
+test("ranking em dólar", () => {
+  const t = rankingText([{ trader: "Ana", cash: 0, realized: 0, total: 1_010_000, returnPct: 1, holdings: [], stale: false }], "2027-01-04", "", "USD");
+  assert.match(t, /US\$\s?1\.010\.000/);
+});

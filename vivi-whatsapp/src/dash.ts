@@ -3,8 +3,9 @@
 import { readFileSync } from "node:fs";
 import type { Config } from "./config.ts";
 import type { Store } from "./db.ts";
-import { loadStart, markBooks, storeBooks, type Holding } from "./league.ts";
+import { markBooks, storeBooks, type Holding } from "./league.ts";
 import { fxToBrl, isOccOption } from "./market.ts";
+import { seasonStart } from "./season.ts";
 import { spTime } from "./routines.ts";
 
 export const dashHtml = readFileSync(new URL("./dash.html", import.meta.url), "utf8");
@@ -23,11 +24,13 @@ export function assetClass(h: Holding): string {
 }
 
 let cached: { at: number; body: string } | null = null;
+/** Temporadas arquivadas, com link no dashboard (preenchido pelo main). */
+export const archivedSeasons: { id: string; label: string }[] = [];
 
-export async function dashData(store: Store, cfg: Config): Promise<string> {
-  if (cached && Date.now() - cached.at < 60_000) return cached.body;
+export async function dashData(store: Store, cfg: Config, useCache = true): Promise<string> {
+  if (useCache && cached && Date.now() - cached.at < 60_000) return cached.body;
   const names = cfg.participants.map((p) => p.name);
-  const marked = await markBooks(storeBooks(store, names, cfg.initialCash, loadStart()), cfg.initialCash);
+  const marked = await markBooks(storeBooks(store, names, cfg.initialCash, seasonStart(cfg.season)), cfg.initialCash);
   const today = spTime().date;
   const snaps = store.snapshots();
   const history = snaps.filter((s) => s.day !== today);
@@ -43,7 +46,9 @@ export async function dashData(store: Store, cfg: Config): Promise<string> {
     today: store.usageSince(new Date(`${today}T00:00:00-03:00`).getTime()),
     month: store.usageSince(new Date(`${today.slice(0, 7)}-01T00:00:00-03:00`).getTime()),
   };
-  const body = JSON.stringify({ cost, updatedAt: new Date().toISOString(), initialCash: cfg.initialCash, participants: names, usdbrl, prevDay, books, history, trades });
+  const { id, label, start, currency, cashYield } = cfg.season;
+  const rate = store.interest().at(-1)?.rate ?? null;
+  const body = JSON.stringify({ season: { id, label, start, currency, cashYield, rate }, seasons: archivedSeasons, cost, updatedAt: new Date().toISOString(), initialCash: cfg.initialCash, participants: names, usdbrl, prevDay, books, history, trades });
   cached = { at: Date.now(), body };
   return body;
 }

@@ -95,8 +95,17 @@ export interface Snapshot {
   total: number;
 }
 
+export interface InterestRow {
+  day: string;
+  trader: string;
+  amount: number;
+  rate: number;
+}
+
 export class Store {
   db: DatabaseSync;
+  /** Temporada atual: trades, marcas e juros a partir deste instante; fechamentos a partir deste dia. */
+  since = { at: 0, day: "" };
 
   constructor(dataDir: string) {
     if (dataDir !== ":memory:") mkdirSync(dataDir, { recursive: true });
@@ -116,6 +125,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, trader TEXT, holding_id TEXT, text TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS outbound (id INTEGER PRIMARY KEY AUTOINCREMENT, to_number TEXT NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, requester_chat TEXT NOT NULL, contact_number TEXT NOT NULL, contact_jid TEXT NOT NULL, contact_lid TEXT NOT NULL DEFAULT '', contact_name TEXT NOT NULL, objective TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', out_count INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, last_in_at INTEGER NOT NULL DEFAULT 0, handled_at INTEGER NOT NULL DEFAULT 0, due_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS interest (day TEXT NOT NULL, trader TEXT NOT NULL, amount REAL NOT NULL, rate REAL NOT NULL, PRIMARY KEY (day, trader));
       CREATE TABLE IF NOT EXISTS outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, text TEXT NOT NULL, sent_at INTEGER, created_at INTEGER NOT NULL);
     `);
   }
@@ -237,7 +247,7 @@ export class Store {
   }
 
   leagueTrades(): LeagueTrade[] {
-    return this.db.prepare("SELECT * FROM league_trades ORDER BY created_at, id").all() as unknown as LeagueTrade[];
+    return this.db.prepare("SELECT * FROM league_trades WHERE created_at >= ? ORDER BY created_at, id").all(this.since.at) as unknown as LeagueTrade[];
   }
 
   addAdjustment(a: Omit<Adjustment, "id" | "created_at">): void {
@@ -245,7 +255,7 @@ export class Store {
   }
 
   adjustments(): Adjustment[] {
-    return this.db.prepare("SELECT * FROM adjustments ORDER BY id").all() as unknown as Adjustment[];
+    return this.db.prepare("SELECT * FROM adjustments WHERE created_at >= ? ORDER BY id").all(this.since.at) as unknown as Adjustment[];
   }
 
   /** Guarda a proposta de trade; uma nova do mesmo participante substitui a anterior. */
@@ -275,7 +285,27 @@ export class Store {
   }
 
   snapshots(): Snapshot[] {
-    return this.db.prepare("SELECT day, trader, total FROM snapshots ORDER BY day").all() as unknown as Snapshot[];
+    return this.db.prepare("SELECT day, trader, total FROM snapshots WHERE day >= ? ORDER BY day").all(this.since.day) as unknown as Snapshot[];
+  }
+
+  /** Juros do caixa creditados (rendimento de T-bill), na temporada atual. */
+  addInterest(r: InterestRow): void {
+    this.db.prepare("INSERT INTO interest (day, trader, amount, rate) VALUES (?, ?, ?, ?) ON CONFLICT (day, trader) DO UPDATE SET amount = excluded.amount, rate = excluded.rate").run(r.day, r.trader, r.amount, r.rate);
+  }
+
+  interest(): InterestRow[] {
+    return this.db.prepare("SELECT day, trader, amount, rate FROM interest WHERE day >= ? ORDER BY day").all(this.since.day) as unknown as InterestRow[];
+  }
+
+  /** Quando o job rodou (null se nunca). */
+  jobAt(job: string): number | null {
+    const r = this.db.prepare("SELECT at FROM jobs_done WHERE job = ?").get(job) as { at: number } | undefined;
+    return r ? r.at : null;
+  }
+
+  /** Cópia completa do banco (para arquivar uma temporada). */
+  backup(path: string): void {
+    this.db.exec(`VACUUM INTO '${path.replace(/'/g, "''")}'`);
   }
 
   /** true na primeira vez que o job roda (evita repetir o mesmo horário). */

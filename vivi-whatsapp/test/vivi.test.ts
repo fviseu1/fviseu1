@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadConfig } from "../src/config.ts";
-import { callsBot, decide, type Incoming } from "../src/gate.ts";
+import { callsBot, decide, type Incoming, marketChatter } from "../src/gate.ts";
 import { extractIncoming } from "../src/extract.ts";
 import { getQuote, normalizePair, parseAwesome } from "../src/quotes.ts";
 import { Store } from "../src/db.ts";
@@ -109,4 +109,13 @@ test("resposta citando a Vivi traz o texto citado", () => {
   assert.equal(m.mentionsBot, true);
   assert.equal(m.quotedFromBot, true);
   assert.equal(m.quotedText, "Ed, sua ordem de ONON...");
+});
+
+test("conversa de mercado no grupo: a Vivi pode comentar mesmo sem ser chamada", () => {
+  assert.equal(marketChatter("alguém viu o payroll hoje?"), true);
+  assert.equal(marketChatter("o dólar disparou depois do Fed"), true);
+  assert.equal(marketChatter("comprei mais NVDA ontem à noite"), true);
+  assert.equal(marketChatter("feliz ano novo galera!!"), false);
+  assert.equal(marketChatter("kkkkkk"), false);
+  assert.equal(marketChatter("vamos jantar sexta"), false);
 });

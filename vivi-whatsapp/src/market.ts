@@ -113,6 +113,23 @@ export async function fxToBrl(currency: string, fetchFn: typeof fetch = fetch): 
   return q.price;
 }
 
+let base = "BRL";
+/** Moeda da liga (a temporada 2027 é em dólar). */
+export const setBaseCurrency = (c: string) => void (base = c);
+export const baseCurrency = () => base;
+
+/** Quanto vale 1 unidade da moeda na moeda da liga. */
+export async function fxToBase(currency: string, fetchFn: typeof fetch = fetch): Promise<number> {
+  if (currency === base) return 1;
+  if (base === "BRL") return fxToBrl(currency, fetchFn);
+  if (currency === "BRL") return 1 / (await fxToBrl(base, fetchFn));
+  try {
+    return (await getAssetQuote(`${currency}${base}=X`, fetchFn, 60_000)).price;
+  } catch {
+    return (await fxToBrl(currency, fetchFn)) / (await fxToBrl(base, fetchFn));
+  }
+}
+
 /** Opção listada nos EUA no formato OCC do Yahoo, ex.: MU270716C01000000. */
 export const isOccOption = (symbol: string) => /^[A-Z]{1,6}\d{6}[CP]\d{8}$/.test(symbol);
 
