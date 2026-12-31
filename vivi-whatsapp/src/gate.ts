@@ -17,6 +17,13 @@ export interface Incoming {
   quotedFromBot?: boolean;
 }
 
+/** Conversa de mercado no grupo da liga que pode valer um comentário da Vivi mesmo sem chamarem: pergunta ou assunto de mercado. */
+export function marketChatter(text: string): boolean {
+  const t = text.trim().toLowerCase();
+  if (t.length < 12) return false;
+  return /\?\s*$/.test(t) || /(?<![\p{L}\d])(bolsa|a[cç][aãoõ]o|a[cç][oõ]es|d[oó]lar|s&p|nasdaq|ibov|bitcoin|btc|fed|juros|treasury|t-bill|balan[cç]o|earnings|resultado|comprei|vendi|carteira|stop|ranking|liga|trade|short|call|put|op[cç][aã]o|etf|cripto|tarifa|infla[cç][aã]o|payroll|cpi)(?![\p{L}\d])/u.test(t);
+}
+
 /** group/private: conversa normal; instinct: pedido do Instinct; contact: resposta de quem a Vivi procurou a pedido dele. */
 export type Kind = "group" | "private" | "instinct" | "contact";
 export type Decision = { action: "ignore"; reason: string } | { action: "simulate"; kind: Kind } | { action: "live"; kind: Kind };
@@ -43,10 +50,11 @@ export const seemsInstinct = (text: string, name = "") => /pedido\s+para\s+(a\s+
 export const isInstinct = (cfg: Config, m: Incoming) =>
   !m.isGroup && ((!!m.senderNumber && cfg.instinctNumbers.has(m.senderNumber)) || (!!m.senderId && cfg.instinctNumbers.has(m.senderId)));
 
-/** hasTask: existe um pedido do Instinct em aberto com esse contato. */
+/** hasTask: existe um pedido em aberto (do Instinct ou do Felipe) com esse contato. */
 export function decide(cfg: Config, m: Incoming, hasTask = false): Decision {
   if (m.fromMe) return { action: "ignore", reason: "from_me" };
-  const contact = hasTask && !m.isGroup && cfg.instinctNumbers.size > 0;
+  if (!m.isGroup && !cfg.privateChats) return { action: "ignore", reason: "private_off" };
+  const contact = hasTask && !m.isGroup;
   if (!m.text.trim() && !(contact && m.media)) return { action: "ignore", reason: "no_text" };
   if (cfg.mode === "live" && !cfg.anthropicApiKey) return { action: "ignore", reason: "missing_config" };
   if (m.isGroup) {

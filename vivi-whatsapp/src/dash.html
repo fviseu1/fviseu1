@@ -26,6 +26,8 @@ p { margin: 0 0 8px; }
 .up { color: var(--good); } .down { color: var(--bad); }
 .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
 .intro { color: var(--text-secondary); margin: 6px 0 16px; max-width: 720px; }
+.seasons { margin: -8px 0 14px; font-size: 13px; }
+.seasons a { color: inherit; }
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 18px; position: sticky; top: 0; padding: 8px 0; background: var(--surface-0); z-index: 5; }
 .tab { border: 1px solid var(--line); background: var(--surface-1); color: var(--text-primary); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
 .tab[aria-selected="true"] { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
@@ -109,7 +111,8 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
     <div class="muted num" id="updated">Carregando…</div>
     <div class="muted num live" id="live"></div>
   </div>
-  <p class="intro">Carteiras do paper trading do grupo, marcadas a mercado: ranking, P&amp;L, posições e trades. Cada um começou com R$ 1.000.000 imaginários, sem custos.</p>
+  <p class="intro" id="intro">Carteiras do paper trading do grupo, marcadas a mercado: ranking, P&amp;L, posições e trades.</p>
+  <div class="seasons muted" id="seasons"></div>
   <nav class="tabs" id="tabs" role="tablist"></nav>
   <div id="view"></div>
 </main>
@@ -120,9 +123,10 @@ const COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--
 const CLASS_ORDER = ["Ações e ETFs EUA", "Ações BR", "Opções", "Futuros", "Renda fixa", "Cripto", "Câmbio", "Estruturas"];
 const CLASS_SLOT = { "Ações e ETFs EUA": 0, "Opções": 1, "Ações BR": 2, "Futuros": 3, "Cripto": 4, "Renda fixa": 5, "Estruturas": 6, "Câmbio": 7 };
 const BR = (v, d = 0) => v == null ? "–" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
-const brl = (v) => v == null ? "–" : (v < 0 ? "−R$ " : "R$ ") + BR(Math.abs(v));
-const sbrl = (v) => v == null ? "–" : (v >= 0 ? "+R$ " : "−R$ ") + BR(Math.abs(v));
-const kbrl = (v) => (v >= 0 ? "+" : "−") + "R$ " + BR(Math.abs(v) / 1000, 1) + " mil";
+let SYM = "R$";
+const brl = (v) => v == null ? "–" : (v < 0 ? "−" : "") + SYM + " " + BR(Math.abs(v));
+const sbrl = (v) => v == null ? "–" : (v >= 0 ? "+" : "−") + SYM + " " + BR(Math.abs(v));
+const kbrl = (v) => (v >= 0 ? "+" : "−") + SYM + " " + BR(Math.abs(v) / 1000, 1) + " mil";
 const pct = (v, d = 2) => v == null ? "–" : (v >= 0 ? "+" : "−") + BR(Math.abs(v), d) + "%";
 const cls = (v) => v == null || Math.abs(v) < 1e-9 ? "" : v > 0 ? "up" : "down";
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -144,8 +148,13 @@ document.addEventListener("pointermove", (e) => {
 });
 
 async function load() {
-  const res = await fetch("api/dash");
+  const want = new URLSearchParams(location.search).get("temporada");
+  const res = await fetch(want === "2026" ? "api/dash/2026" : "api/dash");
   DATA = await res.json();
+  const S = DATA.season || { id: "2026", label: "Temporada 2026 (treino)", currency: "BRL", start: "2026-11-30" };
+  SYM = S.currency === "USD" ? "US$" : "R$";
+  document.getElementById("intro").textContent = `${S.label}: carteiras do paper trading do grupo, marcadas a mercado. Cada um começou com ${brl(DATA.initialCash)} imaginários, sem custos${S.cashYield ? ", e o caixa rende T-bill" : ""}.`;
+  document.getElementById("seasons").innerHTML = want === "2026" ? `Arquivo · <a href="./">voltar para a temporada atual</a>` : (DATA.seasons || []).map((x) => `<a href="?temporada=${x.id}">${esc(x.label)}</a>`).join(" · ");
   DATA.participants.forEach((p, i) => (color[p] = COLORS[i % COLORS.length]));
   DATA.books.forEach((b, i) => (b.rank = i + 1));
   const when = new Date(DATA.updatedAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
@@ -191,7 +200,10 @@ const legend = () => `<div class="legend">${DATA.participants.map((p) => `<span>
 function geral() {
   const B = DATA.books, ini = DATA.initialCash;
   const lead = B[0], last = B[B.length - 1];
-  const placar = `${esc(lead.trader)} lidera com ${sbrl(lead.total - ini)} (${pct(lead.returnPct)}). ${esc(last.trader)} está em último com ${sbrl(last.total - ini)} (${pct(last.returnPct)}).`;
+  const S = DATA.season || {};
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const preSeason = S.start && today < S.start;
+  const placar = preSeason ? `A ${esc(S.label)} começa no pregão de ${fmtDay(S.start)}. Todo mundo parte de ${brl(ini)} em caixa.` : `${esc(lead.trader)} lidera com ${sbrl(lead.total - ini)} (${pct(lead.returnPct)}). ${esc(last.trader)} está em último com ${sbrl(last.total - ini)} (${pct(last.returnPct)}).`;
   const orders = B.filter((b) => b.orders);
   const stale = B.flatMap((b) => b.holdings.filter((h) => h.kind === "manual" || h.stale).map((h) => ({ b, h })));
   return `
@@ -203,7 +215,7 @@ function geral() {
       <div><div class="who"><span class="swatch" style="background:${color[b.trader]}"></span>${esc(b.trader)} <span class="${cls(b.returnPct)} num" style="font-weight:500">${pct(b.returnPct)}</span></div>
         <div class="muted num">P&amp;L ${sbrl(b.total - ini)} · Dia <span class="${cls(b.dayPnl)}">${sbrl(b.dayPnl)}</span> · Caixa ${brl(b.cash)}</div></div>
       <div class="tot num">${spark(b.trader)}${brl(b.total)}</div></div>`).join("")}
-    <p class="muted" style="margin-top:8px">P&amp;L contra os R$ 1.000.000 iniciais. O dia é contra a marca das 19h de ${fmtDay(DATA.prevDay) || "ontem"}. Toque num nome para ver a carteira.</p>
+    <p class="muted" style="margin-top:8px">P&amp;L contra os ${brl(ini)} iniciais. O dia é contra a marca das 19h de ${fmtDay(DATA.prevDay) || "ontem"}. Toque num nome para ver a carteira.</p>
   </section>
   ${movers()}
   ${orders.length ? `<section class="card"><h2>Ordens pendentes</h2>${orders.map((b) => `<div class="list-item"><b>${esc(first(b.trader))}</b> · ${esc(b.orders)} <span class="muted">· aguardando gatilho</span></div>`).join("")}</section>` : ""}
@@ -221,10 +233,12 @@ function geral() {
   ${tradesCard(DATA.trades, true)}
   <section class="card"><h2>Fontes e método</h2><ol class="src">
     <li>Yahoo Finance (pode ter ~15 min de atraso): ações, ETFs, opções americanas (último negócio), cripto, futuros e câmbio.</li>
-    <li>CDI (base 252 dias úteis) e T-bills (base 360) rendem pela taxa do booking.</li>
+    ${(DATA.season?.id || "2026") === "2026" ? `<li>CDI (base 252 dias úteis) e T-bills (base 360) rendem pela taxa do booking.</li>
     <li>Estruturas de balcão (ouro, digitais, USDILS, UST, par BTC/KRE) e o MES importado ficam na última marca registrada.</li>
     <li>Ponto de partida: marcação de 18/12/2026 19h16 do sistema anterior; daqui pra frente, cada trade confirmado com a Vivi.</li>
-    <li>Histórico: fechamentos das 19h. De 30/11 a 17/12 vêm do painel antigo (Fe e Tom entraram em 12/12, por isso começam em 14/12); de 18/12 em diante, da Vivi. O último ponto é agora.</li>
+    <li>Histórico: fechamentos das 19h. De 30/11 a 17/12 vêm do painel antigo (Fe e Tom entraram em 12/12, por isso começam em 14/12); de 18/12 em diante, da Vivi. O último ponto é agora.</li>` : `<li>Tudo em dólar. Ativos em outra moeda (B3, cripto em real) são convertidos pelo câmbio do momento.</li>
+    <li>O caixa não investido rende a taxa do T-bill de 3 meses (^IRX no Yahoo), juros simples base 360, creditados todo dia às 19h${DATA.season.rate != null ? `; última taxa ${BR(DATA.season.rate * 100, 2)}% a.a.` : ""}. Caixa negativo não rende.</li>
+    <li>Histórico: fechamentos das 19h nos dias de pregão da bolsa de Nova York, a partir de ${fmtDay(DATA.season.start)}. O último ponto é agora.</li>`}
     ${DATA.cost ? `<li>Custo da IA (Claude): hoje US$ ${BR(DATA.cost.today.cost_usd, 2)} em ${DATA.cost.today.replies} respostas; no mês US$ ${BR(DATA.cost.month.cost_usd, 2)}. Inclui as rotinas automáticas.</li>` : ""}
   </ol></section>`;
 }
@@ -369,7 +383,7 @@ function pessoa(b) {
     }).join("");
   }).join("") + `<div class="pgroup"><span>Caixa</span><span class="num">${brl(b.cash)} · ${BR(b.cash / b.total * 100, 1)}%</span></div>`;
   const positions = `<section class="card"><h2>Posições</h2>${b.holdings.length ? `${sorter}<div class="mob">${mob}</div><div class="scroll desk"><table>
-    <tr><th>Ativo</th><th>Qtd</th><th>Preço médio</th><th>Preço atual</th><th>Dia</th><th>Valor (R$)</th><th>% carteira</th><th>Resultado</th></tr>
+    <tr><th>Ativo</th><th>Qtd</th><th>Preço médio</th><th>Preço atual</th><th>Dia</th><th>Valor (${SYM})</th><th>% carteira</th><th>Resultado</th></tr>
     ${rows}
     <tr class="group"><td colspan="5">Caixa</td><td>${brl(b.cash)}</td><td>${BR(b.cash / b.total * 100, 1)}%</td><td></td></tr>
     <tr><td class="t"><b>Total</b></td><td colspan="4"></td><td><b>${brl(b.total)}</b></td><td>100%</td><td class="${cls(b.total - ini)}"><b>${sbrl(b.total - ini)}</b></td></tr>
@@ -445,7 +459,7 @@ function contribBars(b) {
 
 function tradesCard(trades, withWho) {
   return `<section class="card"><h2>${withWho ? "Últimas operações" : "Operações"}</h2>${trades.length ? `<div class="scroll"><table>
-    <tr><th>Quando</th>${withWho ? `<th class="t">Quem</th>` : ""}<th class="t">Operação</th><th>Qtd</th><th>Preço</th><th>Total (R$)</th></tr>
+    <tr><th>Quando</th>${withWho ? `<th class="t">Quem</th>` : ""}<th class="t">Operação</th><th>Qtd</th><th>Preço</th><th>Total (${SYM})</th></tr>
     ${trades.map((t) => `<tr><td class="num">${new Date(t.created_at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td>
       ${withWho ? `<td class="t">${esc(first(t.trader))}</td>` : ""}
       <td class="t">${t.side === "buy" ? "Compra" : "Venda"} <b>${esc(t.symbol.replace(".SA", ""))}</b>${t.session !== "pregão" ? ` <span class="badge">${esc(t.session)}</span>` : ""}</td>

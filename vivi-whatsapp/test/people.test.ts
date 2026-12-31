@@ -6,7 +6,7 @@ import { Store } from "../src/db.ts";
 import { decide, isOwner, type Incoming } from "../src/gate.ts";
 import { personPrompt } from "../src/prompt.ts";
 
-const cfg = loadConfig({ PEOPLE: "Camila=+55 11 98888-0001; Gustavo=5531977770002;SemNumero=", ALLOWED_SENDERS: "5511999999999", OWNER_NUMBERS: "5511999999999,5511988880001", ANTHROPIC_API_KEY: "k", AGENT_MODE: "live" });
+const cfg = loadConfig({ PEOPLE: "Camila=+55 11 98888-0001; Gustavo=5531977770002;SemNumero=", ALLOWED_SENDERS: "5511999999999", OWNER_NUMBERS: "5511999999999,5511988880001", ANTHROPIC_API_KEY: "k", AGENT_MODE: "live", PRIVATE_CHATS: "on" });
 const dm = (n: string): Incoming => ({ chatId: `${n}@s.whatsapp.net`, isGroup: false, senderNumber: n, text: "oi", fromMe: false, mentionsBot: false });
 const camila = cfg.people.get("5511988880001")!;
 const gustavo = cfg.people.get("5531977770002")!;
@@ -16,6 +16,8 @@ test("PEOPLE libera no privado, com ou sem o nono dígito, e mais ninguém", () 
   for (const n of ["5511988880009", ""]) assert.deepEqual(decide(cfg, dm(n)), { action: "ignore", reason: "sender_not_allowed" });
   assert.equal(cfg.people.get("553177770002")!.name, "Gustavo");
   assert.equal(loadConfig({}).people.size, 0);
+  const off = loadConfig({ PEOPLE: "Camila=5511988880001", AGENT_MODE: "live", ANTHROPIC_API_KEY: "k" });
+  assert.deepEqual(decide(off, dm("5511988880001")), { action: "ignore", reason: "private_off" });
 });
 
 test("envio a terceiros continua dependendo de OWNER_NUMBERS", () => {
@@ -40,7 +42,7 @@ test("notas pessoais não aparecem para outra pessoa nem nas rotinas do grupo", 
 test("quem não é da liga não alcança carteiras, e sem permissão não envia", async () => {
   const sent: string[] = [];
   const a = new Agent(new Store(":memory:"), cfg, null);
-  const ctx = (canSend: boolean) => ({ chatId: "c", senderName: "x", trader: null, canSend, sendMessage: async (to: string) => (sent.push(to), "Mensagem enviada.") });
+  const ctx = (canSend: boolean) => ({ chatId: "c", senderName: "x", trader: null, sendMessage: canSend ? async (to: string) => (sent.push(to), "Mensagem enviada.") : undefined });
   for (const t of ["get_portfolio", "propose_trade", "confirm_trade", "update_structure", "link_sender"]) assert.match(await a.personTool(camila, t, { trader: "Felipe Viseu" }, ctx(true)), /desconhecida/);
   assert.match(await a.personTool(gustavo, "send_whatsapp_message", { to_number: "5511", text: "oi" }, ctx(false)), /Sem permissão/);
   assert.equal(sent.length, 0);

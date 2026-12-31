@@ -1,10 +1,11 @@
-// Liga de paper trading (VEFT Investing): cada participante começou com caixa em reais, sem taxas.
-// Tudo é avaliado em reais; ativos em outra moeda usam o câmbio do momento.
+// Liga de paper trading (VEFT Investing): cada participante começa com o mesmo caixa, sem taxas.
+// Tudo é avaliado na moeda da temporada (2026 em reais, 2027 em dólar); os campos *Brl guardam valores nessa moeda.
+// Ativos em outra moeda usam o câmbio do momento.
 // Uma carteira = ponto de partida importado (opcional) + trades registrados depois.
 
 import { readFileSync } from "node:fs";
-import type { Adjustment, LeagueTrade, Store } from "./db.ts";
-import { fxToBrl, getAssetQuote, isFractional, multiplierFor, type AssetQuote } from "./market.ts";
+import type { Adjustment, InterestRow, LeagueTrade, Store } from "./db.ts";
+import { fxToBase, getAssetQuote, isFractional, multiplierFor, type AssetQuote } from "./market.ts";
 
 export interface Participant {
   name: string;
@@ -70,6 +71,7 @@ export interface Book {
   holdings: Holding[];
   closed?: string; // posições encerradas antes do início deste sistema
   orders?: string; // ordens condicionais anotadas
+  interest?: number; // juros do caixa creditados na temporada
 }
 
 export interface LeagueStart {
@@ -90,7 +92,7 @@ export function loadStart(name = process.env.LEAGUE_START ?? "veft-start"): Leag
 
 /** Tudo que a liga sabe, num lugar só. */
 export function storeBooks(store: Store, participants: string[], initialCash: number, start: LeagueStart | null): Map<string, Book> {
-  const books = buildBooks(store.leagueTrades(), participants, initialCash, start, store.adjustments());
+  const books = buildBooks(store.leagueTrades(), participants, initialCash, start, store.adjustments(), store.interest());
   // combinado mais recente de cada posição (stop, regra) substitui a nota importada
   for (const n of store.notes()) {
     if (!n.trader || !n.holding_id) continue;
@@ -101,11 +103,19 @@ export function storeBooks(store: Store, participants: string[], initialCash: nu
 }
 
 /** Monta caixa e posições: ponto de partida + trades (preço médio; vendas realizam contra o custo médio em reais). */
-export function buildBooks(trades: LeagueTrade[], participants: string[], initialCash: number, start?: LeagueStart | null, adjustments: Adjustment[] = []): Map<string, Book> {
+export function buildBooks(trades: LeagueTrade[], participants: string[], initialCash: number, start?: LeagueStart | null, adjustments: Adjustment[] = [], interest: InterestRow[] = []): Map<string, Book> {
   const books = new Map<string, Book>();
   for (const p of participants) {
     const base = start?.books.find((b) => b.trader === p);
     books.set(p, base ? clone(base) : { trader: p, cash: initialCash, realized: 0, holdings: [] });
+  }
+  // rendimento do caixa (T-bill), creditado dia a dia
+  for (const r of interest) {
+    const b = books.get(r.trader);
+    if (!b) continue;
+    b.cash += r.amount;
+    b.realized += r.amount;
+    b.interest = (b.interest ?? 0) + r.amount;
   }
   // novas marcas e encerramentos de estruturas importadas
   for (const a of adjustments) {
@@ -178,6 +188,7 @@ export interface MarkedBook {
   stale: boolean;
   closed?: string;
   orders?: string;
+  interest?: number;
 }
 
 /** Dias úteis (seg-sex) entre duas datas AAAA-MM-DD. Sem feriados. */
@@ -218,7 +229,7 @@ export async function markBooks(books: Map<string, Book>, initialCash: number, f
           let fx = 1;
           for (const leg of h.legs ?? []) {
             const q = await getAssetQuote(leg.symbol, fetchFn, 60_000);
-            fx = await fxToBrl(q.currency, fetchFn);
+            fx = await fxToBase(q.currency, fetchFn);
             v += leg.qty * q.price * leg.mult * fx;
             if (h.legs!.length === 1) {
               price = q.price;
@@ -237,7 +248,7 @@ export async function markBooks(books: Map<string, Book>, initialCash: number, f
       holdings.push({ ...h, price, valueBrl, pnlBrl, pnlPct: pnlBrl == null || !h.costBrl ? null : (pnlBrl / Math.abs(h.costBrl)) * 100, dayPct, stale });
     }
     holdings.sort((a, b) => Math.abs(b.valueBrl ?? 0) - Math.abs(a.valueBrl ?? 0));
-    out.push({ trader: b.trader, cash: b.cash, realized: b.realized, total, returnPct: (total / initialCash - 1) * 100, holdings, stale: anyStale, closed: b.closed, orders: b.orders });
+    out.push({ trader: b.trader, cash: b.cash, realized: b.realized, total, returnPct: (total / initialCash - 1) * 100, holdings, stale: anyStale, closed: b.closed, orders: b.orders, interest: b.interest });
   }
   return out.sort((a, b) => b.total - a.total);
 }
@@ -264,7 +275,7 @@ export async function proposeTrade(
 ): Promise<Proposal> {
   const quote = await getAssetQuote(args.symbol, fetchFn, 15_000);
   if (quote.symbol.startsWith("^")) throw new Error("Índice não é negociável; use um ETF (ex.: BOVA11, SPY) ou futuro.");
-  const fx = await fxToBrl(quote.currency, fetchFn);
+  const fx = await fxToBase(quote.currency, fetchFn);
   const mult = multiplierFor(quote.symbol);
   const unitBrl = quote.price * mult * fx;
   let qty = args.qty ?? (args.brlAmount ? args.brlAmount / unitBrl : NaN);
