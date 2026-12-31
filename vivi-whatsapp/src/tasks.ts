@@ -36,6 +36,7 @@ export const SETTLE_MS = 10_000; // espera a pessoa terminar de escrever várias
 export const MAX_PER_TASK = 15; // mensagens da Vivi a um contato no mesmo pedido
 export const MAX_INSTINCT_REPLIES = 10; // respostas de conversa ao Instinct por hora (resultados não contam)
 const MAX_ATTEMPTS = 3;
+export const NEW_CONTACT_GAP_MS = 3 * 60_000; // entre dois contatos novos que estavam na fila
 const SILENCE = "NADA";
 
 /** Número com DDI. Sem DDI e com cara de Brasil, assume 55. */
@@ -109,6 +110,8 @@ Número: ...
 Nome: ...
 Objetivo: ...
 Detalhes: ...
+Uma mensagem pode trazer vários blocos desses: abra todos agora, com um start_task para cada um, na mesma resposta.
+Se ele pedir para conferir se algo já saiu ou para avisar antes de duplicar, a conferência é a sua lista de pedidos. Contato que não está nela: não saiu, abra já. Contato que já está: não repita e diga a situação dele. Nunca deixe de abrir um pedido para perguntar isso, e nunca responda que vai enviar sem ter chamado start_task.
 O número é sempre o que veio no pedido; não existe lista prévia de contatos, e pode ser o do próprio Felipe.
 ${autonomy}
 Se a mensagem disser que o pedido é de outra pessoa, e não do Felipe, não execute e diga isso.
@@ -217,8 +220,8 @@ export class Tasks {
         const same = this.deferredFor(number);
         if (same) store.dropDeferred(same.id); // o pedido mais novo para o mesmo contato substitui o anterior
         store.defer(chatId, { ...input, day: this.today() });
-        log("pedido guardado até o WhatsApp liberar contatos novos");
-        return "Ainda não enviei: o WhatsApp pausou contatos novos por algumas horas. O pedido está guardado e sai sozinho quando liberar, entre 9h e 22h. Diga isso a quem pediu; não precisa pedir de novo.";
+        log(`pedido guardado até o WhatsApp liberar contatos novos (${store.deferred().length} na fila)`);
+        return "Ainda não enviei: o WhatsApp pausou contatos novos por algumas horas. O pedido está guardado e sai sozinho quando liberar, entre 8h e meia-noite. Diga isso a quem pediu; não precisa pedir de novo.";
       }
       const text = String(input.first_message);
       const sent = await this.d.sendNew(number, text);
@@ -296,6 +299,27 @@ export class Tasks {
     }
   }
 
+  private lastNewAt = -Infinity;
+
+  /** Registra pedidos completos vindos da configuração (ERRANDS), uma vez, sem repetir contato já procurado nas últimas 24 h. */
+  async seed(chatId: string, id: string, items: any[]): Promise<void> {
+    const { store, log } = this.d;
+    if (!store.claimJob(`errands-${id}`)) return;
+    const lines: string[] = [];
+    for (const input of items) {
+      const numbers = brVariants(toIntl(String(input.to_number)));
+      const past = store.recentTasks(50).find((t) => numbers.includes(t.contact_number) && t.created_at > this.now() - 24 * HOUR);
+      if (past) {
+        lines.push(`${input.contact_name}: já tinha saído no pedido #${past.id}, não repeti.${past.last_in_at ? "" : " Ainda sem resposta."}`);
+        log(`pedido da configuração: já existia o #${past.id} (${past.status}, ${past.last_in_at ? "com" : "sem"} resposta)`);
+        continue;
+      }
+      const result = await this.taskTool(chatId, "start_task", input);
+      lines.push(`${input.contact_name}: ${this.deferredFor(numbers[0]) ? "na fila, sai quando o WhatsApp liberar contatos novos." : result}`);
+    }
+    store.queueMessage(chatId, `Pedidos do Felipe registrados. Não precisa mandar de novo:\n${lines.join("\n")}`);
+  }
+
   private today = () => new Date(this.now()).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   private deferredFor = (number: string) =>
     this.d.store.deferred().find((x) => brVariants(toIntl(String(JSON.parse(x.input).to_number))).some((n) => brVariants(number).includes(n)));
@@ -335,13 +359,15 @@ export class Tasks {
     store.queueMessage(d.requester_chat, `Pedido #${t.id} (${t.contact_name}): a conversa já começou pelo celular da Vivi. Acompanho daqui e aviso o resultado.`);
   }
 
-  /** Um pedido guardado por ciclo, em horário comercial, quando contatos novos voltarem a ser permitidos. */
+  /** Um pedido guardado por ciclo, fora da madrugada, quando contatos novos voltarem a ser permitidos. */
   private async runDeferred(): Promise<void> {
     const { store } = this.d;
     const next = store.deferred()[0];
     if (!next || this.d.newLocked?.()) return;
     const hour = Number(new Date(this.now()).toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }));
-    if (hour < 9 || hour >= 22) return;
+    // Meia-noite às 8h não; e um contato novo de cada vez, com folga para ver se o WhatsApp voltou a restringir.
+    if (hour < 8 || this.now() - this.lastNewAt < NEW_CONTACT_GAP_MS) return;
+    this.lastNewAt = this.now();
     store.dropDeferred(next.id); // antes de enviar: nunca manda duas vezes
     const { day, ...input } = JSON.parse(next.input);
     if (day !== this.today()) {

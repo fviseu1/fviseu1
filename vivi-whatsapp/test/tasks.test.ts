@@ -5,7 +5,7 @@ import { loadConfig } from "../src/config.ts";
 import { Store } from "../src/db.ts";
 import { extractIncoming, messageKind } from "../src/extract.ts";
 import { decide, seemsInstinct, type Incoming } from "../src/gate.ts";
-import { GIVE_UP_MS, MAX_INSTINCT_REPLIES, MAX_PER_TASK, SETTLE_MS, Tasks, toIntl, WAIT_MS } from "../src/tasks.ts";
+import { GIVE_UP_MS, MAX_INSTINCT_REPLIES, MAX_PER_TASK, NEW_CONTACT_GAP_MS, SETTLE_MS, Tasks, toIntl, WAIT_MS } from "../src/tasks.ts";
 
 const INSTINCT = "15550001111";
 const CHAT = `${INSTINCT}@s.whatsapp.net`;
@@ -246,11 +246,11 @@ test("fila: uma conversa que falha não trava as outras e desiste após 3 tentat
   assert.equal(tries, 3);
 });
 
-test("restrição: contato novo fica guardado e sai uma vez, em horário comercial, com aviso a quem pediu", async () => {
+test("restrição: contato novo fica guardado e sai uma vez, fora da madrugada, com aviso a quem pediu", async () => {
   const store = new Store(":memory:");
   const sent: string[] = [];
   let locked = true;
-  let now = Date.parse("2027-01-01T01:00:00Z"); // 22h em Brasília
+  let now = Date.parse("2027-01-01T04:00:00Z"); // 1h em Brasília
   const steps: Step[] = [open, async (_r, c) => { assert.match(c, /Mesa para 4/); return "Oi! Mesa para 4 hoje?"; }];
   const tasks = new Tasks({ store, cfg, log: () => {}, now: () => now, newLocked: () => locked, canSend: (c) => !locked || c === CHAT, run: (r, c) => (steps.shift() ?? (async () => "NADA"))(r, c), sendNew: async (n, t) => { sent.push(n); assert.equal(t, "Oi! Mesa para 4 hoje?"); return { ok: true, message: "ok", jid: `${n}@s.whatsapp.net`, lid: "" }; }, send: async (to) => void sent.push(to) });
   store.queueMessage("dono", "pergunta");
@@ -258,8 +258,8 @@ test("restrição: contato novo fica guardado e sai uma vez, em horário comerci
   assert.deepEqual(sent, [CHAT]); // só a resposta ao Instinct; o dono espera na fila
   locked = false;
   await tasks.tick();
-  assert.deepEqual(sent, [CHAT, "dono"]); // tarde da noite: ainda não
-  now = Date.parse("2027-01-01T12:00:00Z");
+  assert.deepEqual(sent, [CHAT, "dono"]); // madrugada: ainda não
+  now = Date.parse("2027-01-02T12:00:00Z");
   await tasks.tick();
   await tasks.tick();
   assert.deepEqual(sent, [CHAT, "dono", REST, CHAT]);
@@ -281,4 +281,26 @@ test("mensagem enviada à mão pelo celular: não repete e acompanha a resposta"
   await tasks.onInstinct(CHAT, "PEDIDO PARA VIVI");
   assert.equal(store.deferred().length, 0);
   assert.equal(store.openTaskFor(REST)!.id, 2);
+});
+
+test("pedidos da configuração: entram uma vez, sem repetir contato, e saem um a um na mesma noite", async () => {
+  const store = new Store(":memory:");
+  const sent: string[] = [];
+  let locked = true;
+  let now = Date.parse("2026-12-31T20:30:00Z");
+  const tasks = new Tasks({ store, cfg, log: () => {}, now: () => now, newLocked: () => locked, run: async () => assert.fail("mesmo dia: texto não muda"), sendNew: async (n, t) => { sent.push(`${n} ${t}`); return { ok: true, message: "ok", jid: `${n}@s.whatsapp.net`, lid: "" }; }, send: async () => {} });
+  store.addTask({ requester_chat: CHAT, contact_number: "551130009999", contact_jid: "551130009999@s.whatsapp.net", contact_lid: "", contact_name: "A", objective: "o", due_at: now + WAIT_MS }, now - 1000);
+  const item = (n: string) => ({ to_number: n, contact_name: n, objective: "mesa", first_message: "amanhã?", expects_reply: true });
+  for (let i = 0; i < 2; i++) await tasks.seed(CHAT, "x", [item("551130009999"), item("+5511988880001"), item("+5573988880002")]);
+  assert.equal(store.deferred().length, 2);
+  assert.match(store.unsentMessages()[0].text, /não repeti[\s\S]*na fila[\s\S]*na fila/);
+  locked = false;
+  now = Date.parse("2027-01-01T01:48:00Z"); // 22h48
+  await tasks.tick();
+  await tasks.tick();
+  assert.deepEqual(sent, ["5511988880001 amanhã?"]);
+  now += NEW_CONTACT_GAP_MS;
+  await tasks.tick();
+  assert.equal(sent.length, 2);
+  assert.equal(store.deferred().length, 0);
 });

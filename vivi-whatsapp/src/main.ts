@@ -434,6 +434,15 @@ createServer(async (req, res) => {
 
 if (cfg.mode === "live") {
   tasks.start();
+  // Pedidos registrados pela configuração: ERRANDS_ID novo + ERRANDS (lista JSON com os campos de start_task).
+  const instinct = [...cfg.instinctNumbers][0];
+  if (process.env.ERRANDS_ID && process.env.ERRANDS && instinct && cfg.privateChats) {
+    try {
+      await tasks.seed(`${instinct}@s.whatsapp.net`, process.env.ERRANDS_ID.trim(), JSON.parse(process.env.ERRANDS));
+    } catch (e) {
+      log("ERRANDS inválido", e instanceof Error ? e.message.slice(0, 120) : "");
+    }
+  }
   if (cfg.privateChats) setInterval(() => void hold.tick(), 20_000);
 }
 startRoutines({ store, cfg, agent, log, send: async (jid, text) => { await sendWithTyping(jid, text); store.addMessage(jid, "assistant", text); } });
