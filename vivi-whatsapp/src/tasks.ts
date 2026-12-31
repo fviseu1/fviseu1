@@ -6,7 +6,7 @@
 // - Contra conversa infinita entre robôs: teto de mensagens por pedido e de respostas por hora ao Instinct.
 
 import { webSearchTool, type CustomRun, type TurnContext } from "./agent.ts";
-import { digits, type Config } from "./config.ts";
+import { brVariants, digits, type Config } from "./config.ts";
 import type { Store, Task } from "./db.ts";
 
 export interface SendResult {
@@ -208,10 +208,15 @@ export class Tasks {
       if (number === cfg.phoneNumber || cfg.instinctNumbers.has(number)) return "Esse número é da Vivi ou do Instinct; não abro pedido para ele.";
       const open = store.openTaskFor(number);
       if (open) return `Já existe o pedido #${open.id} em aberto com esse contato. Use message_contact.`;
+      const byHand = this.byHand(number);
+      if (byHand) {
+        const t = this.adopt(chatId, input, number, `${number}@s.whatsapp.net`, byHand);
+        return `O Felipe já escreveu a esse contato pelo celular da Vivi, então não mandei de novo. Pedido #${t.id} aberto; eu acompanho a resposta.`;
+      }
       if (this.d.newLocked?.()) {
-        const same = store.deferred().find((x) => toIntl(String(JSON.parse(x.input).to_number)) === number);
+        const same = this.deferredFor(number);
         if (same) store.dropDeferred(same.id); // o pedido mais novo para o mesmo contato substitui o anterior
-        store.defer(chatId, input);
+        store.defer(chatId, { ...input, day: this.today() });
         log("pedido guardado até o WhatsApp liberar contatos novos");
         return "Ainda não enviei: o WhatsApp pausou contatos novos por algumas horas. O pedido está guardado e sai sozinho quando liberar, entre 9h e 22h. Diga isso a quem pediu; não precisa pedir de novo.";
       }
@@ -291,6 +296,45 @@ export class Tasks {
     }
   }
 
+  private today = () => new Date(this.now()).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  private deferredFor = (number: string) =>
+    this.d.store.deferred().find((x) => brVariants(toIntl(String(JSON.parse(x.input).to_number))).some((n) => brVariants(number).includes(n)));
+
+  /** Última mensagem que o Felipe mandou à mão a esse contato, pelo celular da Vivi, nas últimas 24 h. */
+  private byHand(number: string): string | null {
+    for (const n of brVariants(number)) {
+      const text = this.d.store.messageSince(`manual:${n}`, Date.now() - 24 * HOUR);
+      if (text) return text;
+    }
+    return null;
+  }
+
+  private adopt(chatId: string, input: any, number: string, jid: string, text: string): Task {
+    const { store, log } = this.d;
+    const t = store.addTask({ requester_chat: chatId, contact_number: number, contact_jid: jid, contact_lid: jid.endsWith("@lid") ? jid.split("@")[0] : "", contact_name: String(input.contact_name), objective: String(input.objective), due_at: this.now() + WAIT_MS }, this.now());
+    store.updateTask(t.id, { out_count: 1 });
+    if (text) store.addMessage(this.thread(t), "assistant", text);
+    log(`pedido #${t.id} aberto (mensagem enviada à mão)`);
+    return t;
+  }
+
+  /** O Felipe escreveu à mão pelo celular da Vivi, ou o contato apareceu antes: o pedido guardado vira pedido em aberto. */
+  onDirect(number: string, jid: string, fromMe: boolean, text: string): void {
+    const { store } = this.d;
+    if (!number) return;
+    if (fromMe) store.addMessage(`manual:${number}`, "assistant", text);
+    const open = store.openTaskFor(number, jid, jid.split("@")[0]);
+    if (open) {
+      if (fromMe) store.addMessage(this.thread(open), "assistant", text);
+      return;
+    }
+    const d = this.deferredFor(number);
+    if (!d) return;
+    store.dropDeferred(d.id);
+    const t = this.adopt(d.requester_chat, JSON.parse(d.input), number, jid, fromMe ? text : "");
+    store.queueMessage(d.requester_chat, `Pedido #${t.id} (${t.contact_name}): a conversa já começou pelo celular da Vivi. Acompanho daqui e aviso o resultado.`);
+  }
+
   /** Um pedido guardado por ciclo, em horário comercial, quando contatos novos voltarem a ser permitidos. */
   private async runDeferred(): Promise<void> {
     const { store } = this.d;
@@ -299,7 +343,19 @@ export class Tasks {
     const hour = Number(new Date(this.now()).toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }));
     if (hour < 9 || hour >= 22) return;
     store.dropDeferred(next.id); // antes de enviar: nunca manda duas vezes
-    const input = JSON.parse(next.input);
+    const { day, ...input } = JSON.parse(next.input);
+    if (day !== this.today()) {
+      // Escrita em outro dia: "amanhã" pode ter virado "hoje", ou o pedido pode ter vencido.
+      const text = await this.d.run(
+        { kind: "adiado", system: `Você ajusta uma mensagem que ficou guardada desde ${day} (ano-mês-dia) e só vai ser enviada agora. Corrija "hoje", "amanhã" e dias parecidos para a data de agora, sem mudar mais nada. Responda só com a mensagem. Se o que ela pede já passou, responda exatamente ${SILENCE}.`, tools: [], exec: async () => "" },
+        `Objetivo: ${input.objective}\nMensagem: ${input.first_message}`,
+      ).catch(() => "");
+      if (!text || text.trim() === SILENCE) {
+        store.queueMessage(next.requester_chat, `Pedido guardado (${input.contact_name}): não enviei, porque ${text ? "a data já passou" : "tive um erro ao atualizar a mensagem"}. Se ainda valer, mande de novo.`);
+        return;
+      }
+      input.first_message = text.trim();
+    }
     const result = await this.taskTool(next.requester_chat, "start_task", input).catch((e) => `Não enviei: ${e instanceof Error ? e.message.slice(0, 120) : "erro"}`);
     store.queueMessage(next.requester_chat, `Pedido guardado (${input.contact_name}): ${result}`);
   }

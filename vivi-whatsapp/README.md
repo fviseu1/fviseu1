@@ -106,6 +106,7 @@ Authorization: Bearer <SEND_API_TOKEN>
 Ao conectar, a Vivi consulta se há restrição. Enquanto houver, ela só responde a quem já escreveu para ela; pedidos para contato novo
 ficam guardados e saem quando liberar, entre 9h e 22h. Se ela for removida durante uma restrição, passa a guardar todo o privado
 (até 24 h) nas próximas. Os grupos seguem normais.
+Se alguém escrever ao contato à mão, pelo celular da Vivi, ela não manda de novo: acompanha a resposta e devolve o resultado a quem pediu.
 
 ## Limites de segurança
 - Grupos fora de `ALLOWED_GROUPS` são ignorados. Privados fora de `ALLOWED_SENDERS` e `PEOPLE` também, a não ser com `PRIVATE_CHATS=all`.

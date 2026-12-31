@@ -251,8 +251,8 @@ test("restrição: contato novo fica guardado e sai uma vez, em horário comerci
   const sent: string[] = [];
   let locked = true;
   let now = Date.parse("2027-01-01T01:00:00Z"); // 22h em Brasília
-  const steps: Step[] = [open];
-  const tasks = new Tasks({ store, cfg, log: () => {}, now: () => now, newLocked: () => locked, canSend: (c) => !locked || c === CHAT, run: (r, c) => (steps.shift() ?? (async () => "NADA"))(r, c), sendNew: async (n) => { sent.push(n); return { ok: true, message: "ok", jid: `${n}@s.whatsapp.net`, lid: "" }; }, send: async (to) => void sent.push(to) });
+  const steps: Step[] = [open, async (_r, c) => { assert.match(c, /Mesa para 4/); return "Oi! Mesa para 4 hoje?"; }];
+  const tasks = new Tasks({ store, cfg, log: () => {}, now: () => now, newLocked: () => locked, canSend: (c) => !locked || c === CHAT, run: (r, c) => (steps.shift() ?? (async () => "NADA"))(r, c), sendNew: async (n, t) => { sent.push(n); assert.equal(t, "Oi! Mesa para 4 hoje?"); return { ok: true, message: "ok", jid: `${n}@s.whatsapp.net`, lid: "" }; }, send: async (to) => void sent.push(to) });
   store.queueMessage("dono", "pergunta");
   await tasks.onInstinct(CHAT, "PEDIDO PARA VIVI");
   assert.deepEqual(sent, [CHAT]); // só a resposta ao Instinct; o dono espera na fila
@@ -264,4 +264,21 @@ test("restrição: contato novo fica guardado e sai uma vez, em horário comerci
   await tasks.tick();
   assert.deepEqual(sent, [CHAT, "dono", REST, CHAT]);
   assert.equal(store.openTasks().length, 1);
+});
+
+test("mensagem enviada à mão pelo celular: não repete e acompanha a resposta", async () => {
+  const store = new Store(":memory:");
+  const sent: string[] = [];
+  let asked = 0;
+  const tasks = new Tasks({ store, cfg, log: () => {}, newLocked: () => true, run: (r, c) => (asked++, open(r, c)), sendNew: async () => assert.fail("não devia enviar"), send: async (to) => void sent.push(to) });
+  // antes ou depois do pedido guardado, dá no mesmo
+  await tasks.onInstinct(CHAT, "PEDIDO PARA VIVI");
+  assert.equal(store.deferred().length, 1);
+  tasks.onDirect(REST, "777@lid", true, "Oi, mesa?");
+  assert.equal(store.deferred().length, 0);
+  assert.equal(store.openTaskFor("777")!.contact_name, "Cantina");
+  store.updateTask(1, { status: "done" });
+  await tasks.onInstinct(CHAT, "PEDIDO PARA VIVI");
+  assert.equal(store.deferred().length, 0);
+  assert.equal(store.openTaskFor(REST)!.id, 2);
 });

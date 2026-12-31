@@ -178,6 +178,8 @@ async function handle(raw: any, opts: { replay?: boolean; more?: boolean } = {})
   // Mesma conversa privada sempre pela mesma chave, venha a mensagem pelo número ou pelo LID.
   const chatKey = !m.isGroup && m.senderNumber ? `${m.senderNumber}@s.whatsapp.net` : m.chatId;
   const deciding = owner && open.pending().length > 0 && looksLikeDecision(m.text, m.quotedText);
+  // Conversa que o Felipe começou à mão no celular da Vivi, para um pedido que estava guardado.
+  if (cfg.mode === "live" && cfg.privateChats && !m.isGroup && !isInstinct(cfg, m) && !owner && (m.text.trim() || m.media)) tasks.onDirect(m.senderNumber, m.chatId, m.fromMe, m.text.trim() || `[${m.media}]`);
   const task = m.isGroup || deciding ? null : store.openTaskFor(m.senderNumber, m.senderId ?? "", m.chatId);
   let d = decide(cfg, m, !!task);
   // No grupo da liga, pedido claro de trade de um participante também vale sem marcar a Vivi.
@@ -261,6 +263,13 @@ async function handle(raw: any, opts: { replay?: boolean; more?: boolean } = {})
   } catch (e) {
     log("reply error", e instanceof Error ? e.message.slice(0, 300) : "unknown");
   }
+}
+
+const seen = new Set<string>(); // ids já tratados
+/** Mensagem privada que chegou enquanto a Vivi reiniciava (o WhatsApp entrega como "append"). As que ela mesma manda têm id 3EB0... */
+function missedPrivate(raw: any): boolean {
+  const { remoteJid = "", fromMe, id = "" } = raw.key ?? {};
+  return /@(s\.whatsapp\.net|lid)$/.test(remoteJid) && !(fromMe && id.startsWith("3EB0")) && Number(raw.messageTimestamp ?? 0) * 1000 > Date.now() - 6 * 3600_000;
 }
 
 /** Uma mensagem por vez em cada conversa. */
@@ -382,8 +391,12 @@ async function connect(): Promise<void> {
   });
 
   sock.ev.on("messages.upsert", ({ messages, type }) => {
-    if (type !== "notify") return;
     for (const raw of messages) {
+      if (type !== "notify" && !missedPrivate(raw)) continue;
+      const id = raw.key?.id;
+      if (id && seen.has(id)) continue;
+      if (id) seen.add(id);
+      if (seen.size > 2000) seen.delete(seen.values().next().value!);
       void enqueue(raw.key?.remoteJid ?? "", () => handle(raw));
     }
   });

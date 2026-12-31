@@ -257,6 +257,11 @@ export class Store {
     this.db.prepare("INSERT INTO messages (chat_id, role, content, created_at) VALUES (?, ?, ?, ?)").run(chatId, role, content, Date.now());
   }
 
+  /** Última mensagem dessa conversa desde um instante. */
+  messageSince(chatId: string, since: number): string | null {
+    return (this.db.prepare("SELECT content FROM messages WHERE chat_id = ? AND created_at > ? ORDER BY id DESC LIMIT 1").get(chatId, since) as { content: string } | undefined)?.content ?? null;
+  }
+
   recentMessages(chatId: string, limit: number): { role: Role; content: string }[] {
     const rows = this.db.prepare("SELECT role, content FROM messages WHERE chat_id = ? ORDER BY id DESC LIMIT ?").all(chatId, limit) as { role: Role; content: string }[];
     return rows.reverse();
