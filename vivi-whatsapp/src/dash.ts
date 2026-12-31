@@ -49,6 +49,6 @@ export async function dashData(store: Store, cfg: Config, useCache = true): Prom
   const { id, label, start, currency, cashYield } = cfg.season;
   const rate = store.interest().at(-1)?.rate ?? null;
   const body = JSON.stringify({ season: { id, label, start, currency, cashYield, rate }, seasons: archivedSeasons, cost, updatedAt: new Date().toISOString(), initialCash: cfg.initialCash, participants: names, usdbrl, prevDay, books, history, trades });
-  cached = { at: Date.now(), body };
+  if (useCache) cached = { at: Date.now(), body };
   return body;
 }
