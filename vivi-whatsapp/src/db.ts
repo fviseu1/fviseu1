@@ -70,10 +70,10 @@ export interface UsageRow {
   created_at: number;
 }
 
-/** Pedido do Instinct: falar com um contato até cumprir um objetivo. */
+/** Pedido do Instinct ou do Felipe: falar com um contato até cumprir um objetivo. */
 export interface Task {
   id: number;
-  requester_chat: string; // conversa com o Instinct, para onde vai o resultado
+  requester_chat: string; // conversa de quem pediu, para onde vai o resultado
   contact_number: string; // só dígitos
   contact_jid: string;
   contact_lid: string; // id interno do contato, se o WhatsApp informar
@@ -82,7 +82,7 @@ export interface Task {
   status: "open" | "done" | "failed" | "closed"; // closed: encerrado por falta de resposta
   out_count: number; // mensagens da Vivi para o contato
   attempts: number; // falhas seguidas ao tratar a última resposta
-  notified: number; // 1 se já avisou o Instinct que está sem resposta
+  notified: number; // 1 se já avisou quem pediu que está sem resposta
   last_in_at: number;
   handled_at: number; // até que instante as respostas do contato já foram tratadas
   due_at: number;
@@ -144,9 +144,9 @@ export class Store {
     return this.db.prepare("SELECT * FROM tasks WHERE status = 'open' ORDER BY id").all() as unknown as Task[];
   }
 
-  /** Pedidos de uma conversa com o Instinct: os abertos e os encerrados há pouco. */
-  recentTasks(requesterChat: string, limit = 15): Task[] {
-    return (this.db.prepare("SELECT * FROM tasks WHERE requester_chat = ? ORDER BY (status = 'open') DESC, id DESC LIMIT ?").all(requesterChat, limit) as unknown as Task[]).reverse();
+  /** Os pedidos em aberto e os últimos encerrados. */
+  recentTasks(limit = 15): Task[] {
+    return (this.db.prepare("SELECT * FROM tasks ORDER BY (status = 'open') DESC, id DESC LIMIT ?").all(limit) as unknown as Task[]).reverse();
   }
 
   /** Pedido aberto com esse contato; ids = número, LID ou jid de quem escreveu. */

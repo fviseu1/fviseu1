@@ -50,10 +50,10 @@ export const seemsInstinct = (text: string, name = "") => /pedido\s+para\s+(a\s+
 export const isInstinct = (cfg: Config, m: Incoming) =>
   !m.isGroup && ((!!m.senderNumber && cfg.instinctNumbers.has(m.senderNumber)) || (!!m.senderId && cfg.instinctNumbers.has(m.senderId)));
 
-/** hasTask: existe um pedido do Instinct em aberto com esse contato. */
+/** hasTask: existe um pedido em aberto (do Instinct ou do Felipe) com esse contato. */
 export function decide(cfg: Config, m: Incoming, hasTask = false): Decision {
   if (m.fromMe) return { action: "ignore", reason: "from_me" };
-  const contact = hasTask && !m.isGroup && cfg.instinctNumbers.size > 0;
+  const contact = hasTask && !m.isGroup;
   if (!m.text.trim() && !(contact && m.media)) return { action: "ignore", reason: "no_text" };
   if (cfg.mode === "live" && !cfg.anthropicApiKey) return { action: "ignore", reason: "missing_config" };
   if (m.isGroup) {

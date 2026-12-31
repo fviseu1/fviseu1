@@ -6,7 +6,7 @@ import { markBooks, proposeTrade, storeBooks, type LeagueStart, type Proposal } 
 import { baseCurrency, fxToBase, getAssetQuote } from "./market.ts";
 import { spTime } from "./routines.ts";
 import { nowLine, systemPrompt } from "./prompt.ts";
-import { digits, type Config } from "./config.ts";
+import type { Config } from "./config.ts";
 
 type Tool = Anthropic.Beta.BetaTool;
 
@@ -118,27 +118,15 @@ export function costUsd(model: string, u: { input: number; cache_read: number; c
 
 const hasFallback = (model: string) => /^claude-(opus-5|fable-5|mythos-5|sonnet-5-5)/.test(model);
 
-const webSearchTool = { type: "web_search_20260318", name: "web_search", max_uses: 5 } as unknown as Tool;
-const sendTool: Tool = {
-  name: "send_whatsapp_message",
-  description: "Envia uma mensagem de WhatsApp do número da Vivi para outro número, a pedido do dono. Use só quando ele pedir explicitamente.",
-  input_schema: {
-    type: "object",
-    properties: { to_number: { type: "string", description: "número com DDI, ex.: 5511999999999" }, text: { type: "string" } },
-    required: ["to_number", "text"],
-    additionalProperties: false,
-  },
-  strict: true,
-};
-
+export const webSearchTool = { type: "web_search_20260318", name: "web_search", max_uses: 5 } as unknown as Tool;
 export interface TurnContext {
   chatId: string;
   senderName: string;
   trader: string | null; // participante identificado pelo número/nome; null se não deu pra saber
   senderId?: string; // id do WhatsApp de quem falou, para gravar quem é quem
   onWorking?: () => Promise<void>; // avisa "Checando" na primeira consulta
-  canSend: boolean; // só o dono, no privado
-  sendMessage: (toNumber: string, text: string) => Promise<string>;
+  /** Falar com outras pessoas (reservas, recados). Só para o dono, no privado. */
+  errands?: { tools: Tool[]; exec: (name: string, input: any) => Promise<string>; note: string };
   image?: { data: string; mediaType: string }; // foto que veio na mensagem atual (base64)
   unprompted?: boolean; // ninguém chamou a Vivi: ela decide se vale comentar
 }
@@ -242,11 +230,8 @@ export class Agent {
       case "remove_note": {
         return this.store.removeNote(Number(input.id)) ? "Combinado apagado." : "Não achei esse combinado.";
       }
-      case "send_whatsapp_message": {
-        if (!ctx.canSend) return "Sem permissão para enviar mensagens.";
-        return ctx.sendMessage(digits(String(input.to_number)), String(input.text));
-      }
       default:
+        if (ctx.errands?.tools.some((t) => t.name === name)) return ctx.errands.exec(name, input);
         return `Ferramenta desconhecida: ${name}`;
     }
   }
@@ -270,7 +255,7 @@ export class Agent {
       ? `Ninguém te chamou: a última mensagem, de ${ctx.trader ?? ctx.senderName}, foi para o grupo${ctx.image ? " (com a foto anexada)" : ""}. Entre na conversa só se tiver algo útil, certeiro e curto a acrescentar (um dado, a cotação, uma correção, um comentário sobre a foto, uma dúvida que você resolve). Não repita o que já foi dito, não puxe assunto à toa e não proponha trade sem pedirem. Se não for o caso, responda exatamente ${QUIET}.`
       : ctx.trader ? `Quem te chamou agora: ${ctx.trader} (carteira ${ctx.trader} na liga).` : `Quem te chamou agora: ${ctx.senderName} (não identificado como participante da liga).`;
     if (last && typeof last.content === "string") {
-      const text = `${last.content}\n\n${who}\n${memo}\n${nowLine(new Date())}`;
+      const text = `${last.content}\n\n${who}\n${memo}\n${ctx.errands ? `${ctx.errands.note}\n` : ""}${nowLine(new Date())}`;
       last.content = ctx.image
         ? [{ type: "image", source: { type: "base64", media_type: ctx.image.mediaType as "image/jpeg", data: ctx.image.data } }, { type: "text", text }]
         : text;
@@ -278,7 +263,7 @@ export class Agent {
 
     const tools = [
       quoteTool, proposeTool(this.names), confirmTool(this.names), cancelTool(this.names), structureTool(this.names), portfolioTool, linkTool(this.names), noteTool(this.names), forgetTool, webSearchTool,
-      ...(ctx.canSend ? [sendTool] : []),
+      ...(ctx.errands?.tools ?? []),
     ];
     const out = await this.loop(messages, tools, ctx, 8, ctx.unprompted ? "espontânea" : "reply");
     return ctx.unprompted && (!out || out.includes(QUIET)) ? "" : out;
@@ -286,7 +271,7 @@ export class Agent {
 
   /** Texto para as rotinas (resumo de mercado, agenda da semana). Sem trades nem envios. */
   async compose(task: string): Promise<string> {
-    const ctx: TurnContext = { chatId: "rotina", senderName: "rotina", trader: null, canSend: false, sendMessage: async () => "" };
+    const ctx: TurnContext = { chatId: "rotina", senderName: "rotina", trader: null };
     const notes = this.store.notes();
     const memo = notes.length ? `\n\nCombinados guardados (se algum stop tiver sido atingido, avise o dono no texto):\n${notes.map((n) => `#${n.id} ${n.trader ?? "Grupo"}${n.holding_id ? ` [${n.holding_id}]` : ""}: ${n.text}`).join("\n")}` : "";
     return this.loop([{ role: "user", content: `${task}${memo}\n\n${nowLine(new Date())}` }], [quoteTool, portfolioTool, webSearchTool], ctx, 10, "rotina");
@@ -294,7 +279,7 @@ export class Agent {
 
   /** Um turno isolado, com instruções e ferramentas próprias. Não tem acesso às ferramentas da liga. */
   async runCustom(run: CustomRun, content: string): Promise<string> {
-    const ctx: TurnContext = { chatId: run.kind, senderName: run.kind, trader: null, canSend: false, sendMessage: async () => "" };
+    const ctx: TurnContext = { chatId: run.kind, senderName: run.kind, trader: null };
     return this.loop([{ role: "user", content: `${content}\n\n${nowLine(new Date())}` }], run.tools, ctx, 8, run.kind, run);
   }
 

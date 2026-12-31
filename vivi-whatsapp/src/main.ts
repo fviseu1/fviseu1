@@ -182,8 +182,7 @@ async function handle(raw: any): Promise<void> {
       senderId: m.senderId ?? "",
       trader,
       onWorking: unprompted ? undefined : () => sendWithTyping(m.chatId, "Checando 👀"),
-      canSend: !m.isGroup && isOwner(cfg, m.senderNumber),
-      sendMessage: sendToNumber,
+      errands: !m.isGroup && isOwner(cfg, m.senderNumber) ? tasks.errands(m.chatId, m.senderNumber) : undefined,
       image: hasImage ? await imageOf(raw) : undefined,
       unprompted,
     });
@@ -340,7 +339,7 @@ createServer(async (req, res) => {
   }
 }).listen(cfg.port, () => log(`http na porta ${cfg.port}`));
 
-if (cfg.mode === "live" && cfg.instinctNumbers.size) tasks.start();
+if (cfg.mode === "live") tasks.start();
 startRoutines({ store, cfg, agent, log, send: async (jid, text) => { await sendWithTyping(jid, text); store.addMessage(jid, "assistant", text); } });
 
 connect().catch((e) => {

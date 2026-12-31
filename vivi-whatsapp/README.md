@@ -81,6 +81,9 @@ Authorization: Bearer <SEND_API_TOKEN>
 - Ele manda `PEDIDO PARA VIVI` com número, nome, objetivo e detalhes. A Vivi escreve ao contato sem pedir aprovação,
   conversa até resolver e devolve ao Instinct "Objetivo cumprido" ou "não cumprido", com o resumo.
 - Se ele estiver segurando um pedido até a Vivi escrever, ponha um valor novo em `INSTINCT_HELLO_ID`: ela manda um "ok" uma vez.
+- O Felipe também pode pedir direto no privado ("reserva no restaurante X, sábado 20h, 4 pessoas"): o resultado volta para ele.
+- Ela resolve sozinha: procura o WhatsApp oficial do restaurante se faltar e aceita até 30 min de diferença sem custo.
+  Sinal, pagamento, dado pessoal ou outro dia: pergunta a quem pediu.
 - Quem controla esse número manda mensagens em nome do Felipe. Libere só o Instinct.
 - O contato nunca dá ordens: ao ler a resposta dele, a Vivi só pode responder a ele, perguntar ao Instinct ou encerrar.
 - Limites: 15 mensagens por pedido, 10 respostas de conversa por hora ao Instinct (evita laço entre robôs) e o teto diário
