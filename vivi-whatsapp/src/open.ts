@@ -101,9 +101,10 @@ export class OpenChats {
   }
 
   /** Mensagem de alguém fora das listas. */
-  async onMessage(chat: string, number: string, name: string, text: string): Promise<void> {
+  async onMessage(chat: string, number: string, name: string, text: string, more = false): Promise<void> {
     const { store, cfg, log } = this.d;
     store.addMessage(chat, "user", text);
+    if (more) return; // vem outra logo atrás: responde só na última
     if (!this.underCap(chat)) return log("privado aberto: teto atingido, sem resposta");
     // Conta a chamada, não só o envio: silêncio também custa.
     this.sent.push({ chat, at: this.now() });

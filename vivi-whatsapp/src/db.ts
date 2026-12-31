@@ -140,6 +140,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, requester_chat TEXT NOT NULL, contact_number TEXT NOT NULL, contact_jid TEXT NOT NULL, contact_lid TEXT NOT NULL DEFAULT '', contact_name TEXT NOT NULL, objective TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', out_count INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, last_in_at INTEGER NOT NULL DEFAULT 0, handled_at INTEGER NOT NULL DEFAULT 0, due_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS interest (day TEXT NOT NULL, trader TEXT NOT NULL, amount REAL NOT NULL, rate REAL NOT NULL, PRIMARY KEY (day, trader));
       CREATE TABLE IF NOT EXISTS consults (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, name TEXT NOT NULL, number TEXT NOT NULL, summary TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS held (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, text TEXT NOT NULL, sent_at INTEGER, created_at INTEGER NOT NULL);
     `);
   }
@@ -186,6 +187,20 @@ export class Store {
 
   markSent(id: number): void {
     this.db.prepare("UPDATE outbox SET sent_at = ? WHERE id = ?").run(Date.now(), id);
+  }
+
+  /** Mensagens privadas que chegaram com a conta restrita, para tratar depois (até 24 h). */
+  hold(chatId: string, data: string): void {
+    this.db.prepare("INSERT INTO held (chat_id, data, created_at) VALUES (?, ?, ?)").run(chatId, data, Date.now());
+  }
+
+  held(): { id: number; chat_id: string; data: string }[] {
+    this.db.prepare("DELETE FROM held WHERE created_at < ?").run(Date.now() - 24 * 3600_000);
+    return this.db.prepare("SELECT id, chat_id, data FROM held ORDER BY id").all() as { id: number; chat_id: string; data: string }[];
+  }
+
+  dropHeld(id: number): void {
+    this.db.prepare("DELETE FROM held WHERE id = ?").run(id);
   }
 
   /** Descarta avisos que ficaram na fila (usado ao religar o privado depois de uma queda). */

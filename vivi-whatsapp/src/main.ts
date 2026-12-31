@@ -8,13 +8,14 @@ import pino from "pino";
 import { Agent } from "./agent.ts";
 import { digits, loadConfig } from "./config.ts";
 import { Store } from "./db.ts";
-import { cleanMentions, extractIncoming, messageKind, type BotIds } from "./extract.ts";
+import { cleanMentions, extractIncoming, messageKind, packMessage, unpackMessage, type BotIds } from "./extract.ts";
 import { decide, isInstinct, isOwner, looksLikeTrade, marketChatter, seemsInstinct } from "./gate.ts";
 import { resolveTrader } from "./league.ts";
 import { setBaseCurrency } from "./market.ts";
 import { SEASONS, seasonStart } from "./season.ts";
 import { Tasks, type SendResult } from "./tasks.ts";
 import { looksLikeCode, looksLikeDecision, OpenChats } from "./open.ts";
+import { Hold } from "./hold.ts";
 import { startRoutines } from "./routines.ts";
 import { archivedSeasons, dashData, dashHtml } from "./dash.ts";
 
@@ -101,6 +102,7 @@ let lastPrivateAt = 0;
 async function sendNow(jid: string, text: string, quoted?: any): Promise<void> {
   if (!sock) throw new Error("WhatsApp desconectado");
   if (!cfg.privateChats && !jid.endsWith("@g.us")) throw new Error("privado desligado (PRIVATE_CHATS)");
+  if (!jid.endsWith("@g.us") && hold.locked()) throw new Error("privado pausado pelo WhatsApp");
   await sock.presenceSubscribe(jid).catch(() => {});
   await sock.sendPresenceUpdate("composing", jid).catch(() => {});
   await sleep(typingDelay(text));
@@ -113,6 +115,7 @@ async function sendToNew(toNumber: string, text: string): Promise<SendResult> {
   const fail = (message: string): SendResult => ({ ok: false, message });
   if (cfg.mode !== "live") return fail("Modo simulação: nada foi enviado.");
   if (!cfg.privateChats) return fail("Envio no privado desligado.");
+  if (hold.locked()) return fail("O WhatsApp pausou os envios no privado por algumas horas. Tente de novo mais tarde.");
   if (!sock || !connected) return fail("WhatsApp desconectado.");
   if (store.outboundToday() >= cfg.maxOutboundPerDay) return fail(`Limite de ${cfg.maxOutboundPerDay} envios em 24h atingido.`);
   const [found] = (await sock.onWhatsApp(toNumber)) ?? [];
@@ -125,15 +128,26 @@ async function sendToNew(toNumber: string, text: string): Promise<SendResult> {
 }
 const sendToNumber = async (toNumber: string, text: string) => (await sendToNew(toNumber, text)).message;
 
+const hold = new Hold({
+  store, log, connected: () => connected,
+  check: () => sock!.fetchAccountReachoutTimelock(),
+  replay: (data, more) => {
+    const raw = unpackMessage(data);
+    return enqueue(raw.key?.remoteJid ?? "", () => handle(raw, { replay: true, more }));
+  },
+});
 const QUIET_START_MS = 60_000; // logo depois de conectar, a Vivi não puxa conversa: só envia a fila depois disso
-const tasks = new Tasks({ store, cfg, log, run: (r, content) => agent.runCustom(r, content), sendNew: sendToNew, send: (jid, text) => sendWithTyping(jid, text), ready: () => connected && cfg.privateChats && Date.now() - connectedAt > QUIET_START_MS });
+const tasks = new Tasks({ store, cfg, log, run: (r, content) => agent.runCustom(r, content), sendNew: sendToNew, send: (jid, text) => sendWithTyping(jid, text), ready: () => connected && cfg.privateChats && !hold.locked() && Date.now() - connectedAt > QUIET_START_MS });
 const open = new OpenChats({ store, cfg, log, run: (r, content) => agent.runCustom(r, content), flush: () => tasks.flush() });
 // Ao religar o privado depois da queda de 31/12, o que tinha ficado na fila não sai.
 if (cfg.mode === "live" && cfg.privateChats && store.claimJob("private-relaunch-2026-12-31")) log(`privado religado: ${store.dropUnsent()} aviso(s) antigo(s) descartado(s)`);
 
-async function handle(raw: any): Promise<void> {
+async function handle(raw: any, opts: { replay?: boolean; more?: boolean } = {}): Promise<void> {
   const m = extractIncoming(raw, bot);
   if (!m) return;
+  if (cfg.mode === "live" && cfg.privateChats && !m.isGroup && !m.fromMe && (m.text.trim() || m.media)) {
+    if (opts.replay ? hold.locked() && hold.keep(m.chatId, () => packMessage(raw)) : hold.keep(m.chatId, () => packMessage(raw))) return;
+  }
   if (!m.isGroup && !m.senderNumber && m.chatId.endsWith("@lid")) {
     // O WhatsApp às vezes entrega só o id interno (LID): procura o número real para o portão reconhecer.
     const pn = await sock?.signalRepository.lidMapping.getPNForLID(m.chatId).catch(() => null);
@@ -200,7 +214,7 @@ async function handle(raw: any): Promise<void> {
     if (looksLikeCode(m.text, m.senderName)) return log("privado aberto: mensagem de código, ignorada");
     await sock?.readMessages([raw.key]).catch(() => {});
     const text = m.text.trim() ? `${hasImage ? "[foto que você não vê] " : ""}${m.text.trim()}${quote}` : `[enviou ${m.media} sem texto; você não consegue abrir]`;
-    return open.onMessage(chatKey, m.senderNumber, m.senderName?.trim() ?? "", text).catch((e) => log("privado aberto: erro", e instanceof Error ? e.message.slice(0, 200) : ""));
+    return open.onMessage(chatKey, m.senderNumber, m.senderName?.trim() ?? "", text, opts.more).catch((e) => log("privado aberto: erro", e instanceof Error ? e.message.slice(0, 200) : ""));
   }
 
   repliesThisHour = repliesThisHour.filter((t) => t > Date.now() - 3600_000);
@@ -213,6 +227,7 @@ async function handle(raw: any): Promise<void> {
   }
 
   if (!keepContext) store.addMessage(chatKey, "user", line);
+  if (opts.more) return; // vem outra da mesma pessoa logo atrás: responde só na última
   await sock?.readMessages([raw.key]).catch(() => {});
   // O Felipe pode pedir recados e reservas, e decidir as mensagens que a Vivi perguntou se eram para responder.
   const errands = owner ? tasks.errands(chatKey, m.senderNumber) : undefined;
@@ -242,6 +257,13 @@ async function handle(raw: any): Promise<void> {
   } catch (e) {
     log("reply error", e instanceof Error ? e.message.slice(0, 300) : "unknown");
   }
+}
+
+/** Uma mensagem por vez em cada conversa. */
+function enqueue(chat: string, job: () => Promise<void>): Promise<void> {
+  const next = (queues.get(chat) ?? Promise.resolve()).then(job).catch((e) => log("handle error", e?.message));
+  queues.set(chat, next);
+  return next;
 }
 
 async function connect(): Promise<void> {
@@ -283,7 +305,10 @@ async function connect(): Promise<void> {
   sock.ev.on("connection.update", async ({ connection, lastDisconnect, qr, reachoutTimeLock }) => {
     if (connection) connected = connection === "open";
     if (connection === "open") connectedAt = Date.now();
-    if (reachoutTimeLock) log("restrição do WhatsApp a novas conversas:", JSON.stringify(reachoutTimeLock));
+    if (reachoutTimeLock) {
+      log("restrição do WhatsApp a novas conversas:", JSON.stringify(reachoutTimeLock));
+      hold.update(reachoutTimeLock);
+    }
     if (connection) log("conexão:", connection);
     // Primeira vez: em vez de QR code, pede um código para digitar no celular.
     if ((qr || connection === "connecting") && !state.creds.registered && !pairingRequested) {
@@ -325,8 +350,8 @@ async function connect(): Promise<void> {
         if (cfg.mode === "live" && cfg.privateChats && hello) setTimeout(() => void tasks.hello(`${n}@s.whatsapp.net`, hello), 5000);
       }
       log(`privado ${cfg.openPrivate ? "ligado para qualquer pessoa" : cfg.privateChats ? "ligado" : "desligado (só grupos)"}`);
-      // Só consulta: mostra no log se o WhatsApp está limitando esta conta (o resultado chega em connection.update).
-      await sock!.fetchAccountReachoutTimelock().catch((e) => log("não deu para consultar a restrição", e?.message?.slice(0, 120)));
+      // Pergunta se o WhatsApp está limitando esta conta (o resultado chega em connection.update); até lá, o privado espera.
+      await hold.recheck();
       const groups = await sock!.groupFetchAllParticipating().catch(() => ({}));
       for (const g of Object.values(groups) as any[]) {
         log(`grupo: ${g.subject} -> ${g.id}${cfg.allowedGroups.has(g.id) ? " (permitido)" : ""}`);
@@ -353,10 +378,7 @@ async function connect(): Promise<void> {
   sock.ev.on("messages.upsert", ({ messages, type }) => {
     if (type !== "notify") return;
     for (const raw of messages) {
-      const chat = raw.key?.remoteJid ?? "";
-      const prev = queues.get(chat) ?? Promise.resolve();
-      const next = prev.then(() => handle(raw)).catch((e) => log("handle error", e?.message));
-      queues.set(chat, next);
+      void enqueue(raw.key?.remoteJid ?? "", () => handle(raw));
     }
   });
 }
@@ -391,7 +413,10 @@ createServer(async (req, res) => {
   }
 }).listen(cfg.port, () => log(`http na porta ${cfg.port}`));
 
-if (cfg.mode === "live") tasks.start();
+if (cfg.mode === "live") {
+  tasks.start();
+  if (cfg.privateChats) setInterval(() => void hold.tick(), 20_000);
+}
 startRoutines({ store, cfg, agent, log, send: async (jid, text) => { await sendWithTyping(jid, text); store.addMessage(jid, "assistant", text); } });
 
 connect().catch((e) => {

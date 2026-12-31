@@ -1,6 +1,6 @@
 // Converte uma mensagem do WhatsApp (formato do Baileys) no formato simples do portão.
 
-import { normalizeMessageContent, type proto } from "baileys";
+import { normalizeMessageContent, proto } from "baileys";
 import type { Incoming } from "./gate.ts";
 
 const userPart = (jid?: string | null) => (jid ? jid.split("@")[0].split(":")[0] : "");
@@ -67,3 +67,11 @@ export function cleanMentions(text: string, bot: BotIds, botName: string): strin
   for (const id of [bot.pn, bot.lid].filter(Boolean)) t = t.split(`@${id}`).join(`@${botName}`);
   return t;
 }
+
+/** Guarda a mensagem recebida como texto, com o que o portão precisa (inclusive o número alternativo), e a recupera. */
+export const packMessage = (raw: any): string =>
+  JSON.stringify({ key: { ...raw.key }, pushName: raw.pushName, verifiedBizName: raw.verifiedBizName, message: raw.message ? Buffer.from(proto.Message.encode(raw.message).finish()).toString("base64") : null });
+export const unpackMessage = (data: string): any => {
+  const o = JSON.parse(data);
+  return { ...o, message: o.message ? proto.Message.decode(Buffer.from(o.message, "base64")) : null };
+};
