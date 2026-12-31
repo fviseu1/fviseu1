@@ -23,6 +23,7 @@ export interface TaskDeps {
   run: (r: CustomRun, content: string) => Promise<string>;
   sendNew: (toNumber: string, text: string) => Promise<SendResult>; // primeira mensagem a um número (teto diário)
   send: (jid: string, text: string) => Promise<void>; // conversa já aberta
+  ready?: () => boolean; // conectada e com o privado ligado; fora disso, nada é tratado nem enviado
   now?: () => number;
 }
 
@@ -263,7 +264,7 @@ export class Tasks {
 
   /** Trata respostas novas, avisa quando ninguém responde e envia o que está na fila. */
   async tick(): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || this.d.ready?.() === false) return;
     this.busy = true;
     try {
       for (const t of this.d.store.openTasks()) {
@@ -330,7 +331,7 @@ export class Tasks {
   private flushing = false;
   /** Envia os avisos a quem pediu, em ordem; se o WhatsApp estiver fora, tenta de novo no próximo ciclo. */
   private async flush(): Promise<void> {
-    if (this.flushing) return;
+    if (this.flushing || this.d.ready?.() === false) return;
     this.flushing = true;
     try {
       for (let next = this.d.store.unsentMessages()[0]; next; next = this.d.store.unsentMessages()[0]) {

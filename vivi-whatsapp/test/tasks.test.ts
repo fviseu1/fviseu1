@@ -10,7 +10,7 @@ import { GIVE_UP_MS, MAX_INSTINCT_REPLIES, MAX_PER_TASK, SETTLE_MS, Tasks, toInt
 const INSTINCT = "15550001111";
 const CHAT = `${INSTINCT}@s.whatsapp.net`;
 const REST = "551130001234";
-const cfg = loadConfig({ AGENT_MODE: "live", ANTHROPIC_API_KEY: "k", ALLOWED_SENDERS: "5511999999999", INSTINCT_NUMBERS: `+${INSTINCT}` });
+const cfg = loadConfig({ PRIVATE_CHATS: "on", AGENT_MODE: "live", ANTHROPIC_API_KEY: "k", ALLOWED_SENDERS: "5511999999999", INSTINCT_NUMBERS: `+${INSTINCT}` });
 
 type Step = (r: CustomRun, content: string) => Promise<string>;
 function setup(steps: Step[]) {
@@ -38,7 +38,7 @@ test("portão: Instinct e contato com pedido aberto passam; o resto não", () =>
   assert.deepEqual(decide(cfg, rest), { action: "ignore", reason: "sender_not_allowed" });
   assert.deepEqual(decide(cfg, rest, true), { action: "live", kind: "contact" });
   assert.deepEqual(decide(cfg, { ...rest, text: "", media: "áudio" }, true), { action: "live", kind: "contact" });
-  const off = loadConfig({ AGENT_MODE: "live", ANTHROPIC_API_KEY: "k" });
+  const off = loadConfig({ PRIVATE_CHATS: "on", AGENT_MODE: "live", ANTHROPIC_API_KEY: "k" });
   assert.equal(decide(off, dm).action, "ignore");
   // o próprio Felipe como contato: a resposta conta para o pedido, mas "Vivi, ..." segue como conversa normal
   const me = { ...dm, chatId: "5511999999999@s.whatsapp.net", senderNumber: "5511999999999", senderId: "5511999999999" };
@@ -177,6 +177,16 @@ test("erro do modelo: tenta 3 vezes e avisa o Instinct", async () => {
   for (let i = 0; i < 5; i++) await s.tasks.tick();
   assert.equal(s.sent.length, 3);
   assert.match(s.sent.at(-1)!.text, /Só às 21h/);
+});
+
+test("desconectada ou com o privado desligado, não trata nem tenta enviar", async () => {
+  const store = new Store(":memory:");
+  let tries = 0;
+  const tasks = new Tasks({ store, cfg, log: () => {}, ready: () => false, run: async () => "", sendNew: async () => ({ ok: false, message: "" }), send: async () => { tries++; } });
+  store.queueMessage(CHAT, "resultado");
+  await tasks.tick();
+  assert.equal(tries, 0);
+  assert.equal(store.unsentMessages().length, 1);
 });
 
 test("ok ao Instinct sai uma vez por id, mesmo que o WhatsApp esteja fora na hora", async () => {

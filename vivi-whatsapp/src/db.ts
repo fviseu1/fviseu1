@@ -165,8 +165,9 @@ export class Store {
     this.db.prepare("INSERT INTO outbox (chat_id, text, created_at) VALUES (?, ?, ?)").run(chatId, text, Date.now());
   }
 
+  /** Aviso com mais de um dia já não interessa: não sai quando a Vivi volta de uma parada. */
   unsentMessages(): { id: number; chat_id: string; text: string }[] {
-    return this.db.prepare("SELECT id, chat_id, text FROM outbox WHERE sent_at IS NULL ORDER BY id").all() as { id: number; chat_id: string; text: string }[];
+    return this.db.prepare("SELECT id, chat_id, text FROM outbox WHERE sent_at IS NULL AND created_at > ? ORDER BY id").all(Date.now() - 24 * 3600_000) as { id: number; chat_id: string; text: string }[];
   }
 
   markSent(id: number): void {

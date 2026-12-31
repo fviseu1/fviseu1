@@ -50,6 +50,7 @@ if (store.claimJob("seed-tom-stop-2026-12-21")) store.addNote("Tom Barbosa", nul
 const agent = new Agent(store, cfg, start);
 
 let sock: WASocket | null = null;
+let connected = false;
 let bot: BotIds = { pn: cfg.phoneNumber, lid: "" };
 const queues = new Map<string, Promise<void>>(); // uma resposta por vez em cada chat
 let repliesThisHour: number[] = [];
@@ -81,6 +82,7 @@ const typingDelay = (text: string) => Math.min(6000, 1500 + text.length * 25);
 /** Envio com "digitando..." antes, para parecer uma pessoa e não disparar alarmes. */
 async function sendWithTyping(jid: string, text: string, quoted?: any): Promise<void> {
   if (!sock) throw new Error("WhatsApp desconectado");
+  if (!cfg.privateChats && !jid.endsWith("@g.us")) throw new Error("privado desligado (PRIVATE_CHATS)");
   await sock.presenceSubscribe(jid).catch(() => {});
   await sock.sendPresenceUpdate("composing", jid).catch(() => {});
   await sleep(typingDelay(text));
@@ -92,7 +94,8 @@ async function sendWithTyping(jid: string, text: string, quoted?: any): Promise<
 async function sendToNew(toNumber: string, text: string): Promise<SendResult> {
   const fail = (message: string): SendResult => ({ ok: false, message });
   if (cfg.mode !== "live") return fail("Modo simulação: nada foi enviado.");
-  if (!sock) return fail("WhatsApp desconectado.");
+  if (!cfg.privateChats) return fail("Envio no privado desligado.");
+  if (!sock || !connected) return fail("WhatsApp desconectado.");
   if (store.outboundToday() >= cfg.maxOutboundPerDay) return fail(`Limite de ${cfg.maxOutboundPerDay} envios em 24h atingido.`);
   const [found] = (await sock.onWhatsApp(toNumber)) ?? [];
   if (!found?.exists) return fail("Esse número não tem WhatsApp.");
@@ -104,7 +107,7 @@ async function sendToNew(toNumber: string, text: string): Promise<SendResult> {
 }
 const sendToNumber = async (toNumber: string, text: string) => (await sendToNew(toNumber, text)).message;
 
-const tasks = new Tasks({ store, cfg, log, run: (r, content) => agent.runCustom(r, content), sendNew: sendToNew, send: (jid, text) => sendWithTyping(jid, text) });
+const tasks = new Tasks({ store, cfg, log, run: (r, content) => agent.runCustom(r, content), sendNew: sendToNew, send: (jid, text) => sendWithTyping(jid, text), ready: () => connected && cfg.privateChats });
 
 async function handle(raw: any): Promise<void> {
   const m = extractIncoming(raw, bot);
@@ -234,7 +237,9 @@ async function connect(): Promise<void> {
       log("sem resposta do WhatsApp em 40s; reinicie o serviço para tentar de novo");
     }
   }, 40_000);
-  sock.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
+  sock.ev.on("connection.update", async ({ connection, lastDisconnect, qr, reachoutTimeLock }) => {
+    if (connection) connected = connection === "open";
+    if (reachoutTimeLock) log("restrição do WhatsApp a novas conversas:", JSON.stringify(reachoutTimeLock));
     if (connection) log("conexão:", connection);
     // Primeira vez: em vez de QR code, pede um código para digitar no celular.
     if ((qr || connection === "connecting") && !state.creds.registered && !pairingRequested) {
@@ -273,8 +278,11 @@ async function connect(): Promise<void> {
         log(`canal do Instinct ligado${lid ? " (LID conhecido)" : ""}`);
         // O Instinct pode segurar um pedido até a Vivi escrever. INSTINCT_HELLO_ID novo = ela escreve uma vez.
         const hello = process.env.INSTINCT_HELLO_ID?.trim();
-        if (cfg.mode === "live" && hello) setTimeout(() => void tasks.hello(`${n}@s.whatsapp.net`, hello), 5000);
+        if (cfg.mode === "live" && cfg.privateChats && hello) setTimeout(() => void tasks.hello(`${n}@s.whatsapp.net`, hello), 5000);
       }
+      log(`privado ${cfg.privateChats ? "ligado" : "desligado (só grupos)"}`);
+      // Só consulta: mostra no log se o WhatsApp está limitando esta conta (o resultado chega em connection.update).
+      await sock!.fetchAccountReachoutTimelock().catch((e) => log("não deu para consultar a restrição", e?.message?.slice(0, 120)));
       const groups = await sock!.groupFetchAllParticipating().catch(() => ({}));
       for (const g of Object.values(groups) as any[]) {
         log(`grupo: ${g.subject} -> ${g.id}${cfg.allowedGroups.has(g.id) ? " (permitido)" : ""}`);

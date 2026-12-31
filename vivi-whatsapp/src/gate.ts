@@ -53,6 +53,7 @@ export const isInstinct = (cfg: Config, m: Incoming) =>
 /** hasTask: existe um pedido em aberto (do Instinct ou do Felipe) com esse contato. */
 export function decide(cfg: Config, m: Incoming, hasTask = false): Decision {
   if (m.fromMe) return { action: "ignore", reason: "from_me" };
+  if (!m.isGroup && !cfg.privateChats) return { action: "ignore", reason: "private_off" };
   const contact = hasTask && !m.isGroup;
   if (!m.text.trim() && !(contact && m.media)) return { action: "ignore", reason: "no_text" };
   if (cfg.mode === "live" && !cfg.anthropicApiKey) return { action: "ignore", reason: "missing_config" };

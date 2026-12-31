@@ -8,7 +8,7 @@ import { Store } from "../src/db.ts";
 
 const GROUP = "120363000000000001@g.us";
 const cfg = (extra: Record<string, string> = {}) =>
-  loadConfig({ ALLOWED_GROUPS: GROUP, ALLOWED_SENDERS: "5511999999999", OWNER_NUMBERS: "5511999999999", ANTHROPIC_API_KEY: "k", ...extra });
+  loadConfig({ PRIVATE_CHATS: "on", ALLOWED_GROUPS: GROUP, ALLOWED_SENDERS: "5511999999999", OWNER_NUMBERS: "5511999999999", ANTHROPIC_API_KEY: "k", ...extra });
 const base: Incoming = { chatId: GROUP, isGroup: true, senderNumber: "5511888888888", text: "Vivi, compra 1000 dólares", fromMe: false, mentionsBot: false };
 
 test("modo padrão é simulação", () => {
@@ -37,6 +37,13 @@ test("privado: só remetentes permitidos; live exige a chave do Claude", () => {
   assert.deepEqual(decide(cfg(), { ...dm, senderNumber: "5511777777777" }), { action: "ignore", reason: "sender_not_allowed" });
   assert.deepEqual(decide(cfg(), { ...dm, senderNumber: "" }), { action: "ignore", reason: "sender_not_allowed" });
   assert.deepEqual(decide(cfg({ AGENT_MODE: "live", ANTHROPIC_API_KEY: "" }), dm), { action: "ignore", reason: "missing_config" });
+});
+
+test("privado desligado por padrão: ninguém passa, e os grupos seguem", () => {
+  const off = { AGENT_MODE: "live", PRIVATE_CHATS: "" };
+  const dm = { ...base, chatId: "5511999999999@s.whatsapp.net", isGroup: false, senderNumber: "5511999999999" };
+  assert.deepEqual(decide(cfg(off), dm, true), { action: "ignore", reason: "private_off" });
+  assert.deepEqual(decide(cfg(off), base), { action: "live", kind: "group" });
 });
 
 test("lê mensagem de grupo com LID, menção e número real", () => {

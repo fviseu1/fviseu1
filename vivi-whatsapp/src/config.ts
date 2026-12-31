@@ -12,6 +12,7 @@ export interface Config {
   ownerNumbers: Set<string>; // quem pode pedir para a Vivi mandar mensagem a outros números
   allowedSenders: Set<string>; // quem pode falar com a Vivi no privado
   instinctNumbers: Set<string>; // número (ou LID) do Instinct: pede envios sem aprovação; vazio desliga o canal
+  privateChats: boolean; // conversa e envio no privado; desligado por padrão, porque o WhatsApp derruba o aparelho conectado
   allowedGroups: Set<string>; // ids dos grupos onde a Vivi responde (terminam em @g.us)
   anthropicApiKey: string;
   claudeModel: string;
@@ -38,6 +39,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     ownerNumbers: list(env.OWNER_NUMBERS, digits),
     allowedSenders: list(env.ALLOWED_SENDERS, digits),
     instinctNumbers: list(env.INSTINCT_NUMBERS, digits),
+    privateChats: env.PRIVATE_CHATS?.trim() === "on",
     allowedGroups: list(env.ALLOWED_GROUPS, (s) => s.toLowerCase()),
     anthropicApiKey: env.ANTHROPIC_API_KEY ?? "",
     claudeModel: env.CLAUDE_MODEL?.trim() || "claude-haiku-5-5",

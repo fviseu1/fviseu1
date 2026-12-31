@@ -77,6 +77,9 @@ Authorization: Bearer <SEND_API_TOKEN>
 - Dashboard público, só leitura: a raiz do domínio do Railway (Settings → Networking → Generate Domain).
 
 ## Pedidos do Instinct pelo WhatsApp
+> **Desligado por padrão.** Em 31/12/2026 o WhatsApp removeu a Vivi dos aparelhos conectados ("device_removed") um segundo
+> depois de ela escrever no privado. Com `PRIVATE_CHATS` diferente de `on`, ela só funciona em grupos.
+
 - `INSTINCT_NUMBERS`: número do Instinct que escreve no privado da Vivi (só dígitos, com DDI). Vazio desliga o canal.
 - Ele manda `PEDIDO PARA VIVI` com número, nome, objetivo e detalhes. A Vivi escreve ao contato sem pedir aprovação,
   conversa até resolver e devolve ao Instinct "Objetivo cumprido" ou "não cumprido", com o resumo.
