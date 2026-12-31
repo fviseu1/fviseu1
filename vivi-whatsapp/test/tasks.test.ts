@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { CustomRun } from "../src/agent.ts";
 import { loadConfig } from "../src/config.ts";
 import { Store } from "../src/db.ts";
-import { extractIncoming } from "../src/extract.ts";
+import { extractIncoming, messageKind } from "../src/extract.ts";
 import { decide, seemsInstinct, type Incoming } from "../src/gate.ts";
 import { GIVE_UP_MS, MAX_INSTINCT_REPLIES, MAX_PER_TASK, SETTLE_MS, Tasks, toIntl, WAIT_MS } from "../src/tasks.ts";
 
@@ -185,4 +185,11 @@ test("anexo sem texto e mensagem de conta comercial", () => {
   const key = { remoteJid: `${REST}@s.whatsapp.net` };
   assert.equal(extractIncoming({ key, message: { audioMessage: {} } } as any, bot)?.media, "áudio");
   assert.equal(extractIncoming({ key, message: { interactiveMessage: { body: { text: "Escolha" } } } } as any, bot)?.text, "Escolha");
+  const text = (message: any) => extractIncoming({ key, message } as any, bot)?.text;
+  assert.equal(text({ templateMessage: { interactiveMessageTemplate: { body: { text: "Pedido pronto" } } } }), "Pedido pronto");
+  assert.equal(text({ templateMessage: { hydratedFourRowTemplate: { hydratedContentText: "Oi" } } }), "Oi");
+  assert.equal(text({ documentWithCaptionMessage: { message: { documentMessage: { caption: "Cardápio" } } } }), "Cardápio");
+  assert.equal(text({ ephemeralMessage: { message: { viewOnceMessageV2: { message: { conversation: "oi" } } } } }), "oi");
+  assert.equal(messageKind({ key, message: { messageContextInfo: {}, reactionMessage: { text: "x" } } } as any), "reactionMessage");
+  assert.equal(messageKind({ key, messageStubType: 2 } as any), "sem conteúdo, código 2");
 });

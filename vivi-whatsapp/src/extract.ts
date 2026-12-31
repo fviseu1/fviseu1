@@ -1,6 +1,6 @@
 // Converte uma mensagem do WhatsApp (formato do Baileys) no formato simples do portão.
 
-import type { proto } from "baileys";
+import { normalizeMessageContent, type proto } from "baileys";
 import type { Incoming } from "./gate.ts";
 
 const userPart = (jid?: string | null) => (jid ? jid.split("@")[0].split(":")[0] : "");
@@ -22,13 +22,14 @@ export function extractIncoming(msg: proto.IWebMessageInfo & { key: any }, bot: 
   const chatId: string = key.remoteJid ?? "";
   if (!chatId || chatId === "status@broadcast" || chatId.endsWith("@newsletter")) return null;
   const isGroup = chatId.endsWith("@g.us");
-  const m = msg.message ?? {};
-  const inner = m.ephemeralMessage?.message ?? m.viewOnceMessage?.message ?? m;
+  // Tira os envelopes (mensagem temporária, visualização única, documento com legenda...).
+  const inner: proto.IMessage = normalizeMessageContent(msg.message) ?? {};
+  const tpl = inner.templateMessage?.hydratedTemplate ?? inner.templateMessage?.hydratedFourRowTemplate;
   const text = inner.conversation ?? inner.extendedTextMessage?.text ?? inner.imageMessage?.caption ?? inner.videoMessage?.caption
     // formatos de conta comercial (botões, modelos e listas)
-    ?? inner.documentWithCaptionMessage?.message?.documentMessage?.caption ?? inner.interactiveMessage?.body?.text ?? inner.buttonsMessage?.contentText
-    ?? inner.templateMessage?.hydratedTemplate?.hydratedContentText ?? inner.listMessage?.description ?? "";
-  const media = text ? "" : inner.audioMessage ? "áudio" : inner.imageMessage ? "imagem" : inner.videoMessage ? "vídeo" : inner.documentMessage || inner.documentWithCaptionMessage ? "documento" : inner.locationMessage ? "localização" : inner.contactMessage ? "contato" : "";
+    ?? inner.documentMessage?.caption ?? inner.interactiveMessage?.body?.text ?? inner.templateMessage?.interactiveMessageTemplate?.body?.text ?? inner.buttonsMessage?.contentText
+    ?? tpl?.hydratedContentText ?? inner.listMessage?.description ?? "";
+  const media = text ? "" : inner.audioMessage ? "áudio" : inner.imageMessage ? "imagem" : inner.videoMessage ? "vídeo" : inner.documentMessage ? "documento" : inner.locationMessage ? "localização" : inner.contactMessage ? "contato" : "";
   const ctx = inner.extendedTextMessage?.contextInfo ?? inner.imageMessage?.contextInfo ?? undefined;
 
   // Quem mandou: em grupos vem em participant; o número real pode vir em participantAlt quando o WhatsApp usa LID.
@@ -52,6 +53,12 @@ export function extractIncoming(msg: proto.IWebMessageInfo & { key: any }, bot: 
     mentionsBot: mentioned || repliedToBot,
     ...(quotedText(ctx?.quotedMessage) ? { quotedText: quotedText(ctx?.quotedMessage), quotedFromBot: repliedToBot } : {}),
   };
+}
+
+/** Formato da mensagem para o log, sem conteúdo: ajuda a entender por que veio sem texto. */
+export function messageKind(msg: proto.IWebMessageInfo): string {
+  const kinds = Object.entries(normalizeMessageContent(msg.message) ?? {}).filter(([k, v]) => v != null && k !== "messageContextInfo").map(([k]) => k);
+  return kinds.join("+") || (msg.messageStubType != null ? `sem conteúdo, código ${msg.messageStubType}` : "vazia");
 }
 
 /** Troca "@<id da Vivi>" no texto pelo nome dela, para o Claude entender. */
