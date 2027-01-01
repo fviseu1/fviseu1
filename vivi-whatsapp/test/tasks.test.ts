@@ -10,7 +10,7 @@ import { GIVE_UP_MS, MAX_INSTINCT_REPLIES, MAX_PER_TASK, NEW_CONTACT_GAP_MS, SET
 const INSTINCT = "15550001111";
 const CHAT = `${INSTINCT}@s.whatsapp.net`;
 const REST = "551130001234";
-const cfg = loadConfig({ PRIVATE_CHATS: "on", AGENT_MODE: "live", ANTHROPIC_API_KEY: "k", ALLOWED_SENDERS: "5511999999999", INSTINCT_NUMBERS: `+${INSTINCT}` });
+const cfg = loadConfig({ NEW_CONTACTS: "on", PRIVATE_CHATS: "on", AGENT_MODE: "live", ANTHROPIC_API_KEY: "k", ALLOWED_SENDERS: "5511999999999", INSTINCT_NUMBERS: `+${INSTINCT}` });
 
 type Step = (r: CustomRun, content: string) => Promise<string>;
 function setup(steps: Step[]) {
@@ -303,4 +303,28 @@ test("pedidos da configuração: entram uma vez, sem repetir contato, e saem um 
   await tasks.tick();
   assert.equal(sent.length, 2);
   assert.equal(store.deferred().length, 0);
+});
+
+test("contato novo desligado por padrão: não envia, não guarda e explica; quem já escreveu pode", async () => {
+  const store = new Store(":memory:");
+  const sent: string[] = [];
+  let result = "";
+  const ask: Step = async (r) => (result = await r.exec("start_task", { to_number: REST, contact_name: "Cantina", objective: "mesa", first_message: "Oi" }));
+  const tasks = new Tasks({ store, cfg: { ...cfg, newContacts: false }, log: () => {}, run: ask, sendNew: async (n) => { sent.push(n); return { ok: true, message: "ok", jid: `${n}@s.whatsapp.net`, lid: "" }; }, send: async () => {} });
+  await tasks.onInstinct(CHAT, "PEDIDO PARA VIVI");
+  assert.match(result, /Não enviei/);
+  assert.equal(store.deferred().length + sent.length, 0);
+  store.noteInbound(`${REST}@s.whatsapp.net`);
+  await tasks.onInstinct(CHAT, "PEDIDO PARA VIVI");
+  assert.deepEqual(sent, [REST]);
+});
+
+test("resposta recuperada do histórico entra uma vez, e só se for depois do pedido", async () => {
+  const { store, tasks } = setup([open]);
+  await tasks.onInstinct(CHAT, "PEDIDO PARA VIVI");
+  const t = store.openTasks()[0];
+  assert.equal(tasks.onMissedContact(t, "antiga", t.created_at - 1), false);
+  assert.equal(tasks.onMissedContact(t, "temos 20h", t.created_at + 1), true);
+  assert.equal(tasks.onMissedContact(store.openTasks()[0], "temos 20h", t.created_at + 1), false);
+  assert.ok(store.openTasks()[0].last_in_at > 0);
 });

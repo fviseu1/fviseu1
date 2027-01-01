@@ -20,6 +20,7 @@ export interface Config {
   people: Map<string, Person>; // número -> pessoa liberada em PEOPLE; já incluídas em allowedSenders
   instinctNumbers: Set<string>; // número (ou LID) do Instinct: pede envios sem aprovação; vazio desliga o canal
   privateChats: boolean; // conversa e envio no privado; desligado por padrão, porque o WhatsApp derruba o aparelho conectado
+  newContacts: boolean; // NEW_CONTACTS=on: pode escrever a quem nunca escreveu para ela; é o que faz o WhatsApp removê-la
   openPrivate: boolean; // PRIVATE_CHATS=all: responde a qualquer pessoa no privado, com atendimento restrito (open.ts)
   allowedGroups: Set<string>; // ids dos grupos onde a Vivi responde (terminam em @g.us)
   anthropicApiKey: string;
@@ -69,6 +70,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     people,
     instinctNumbers: list(env.INSTINCT_NUMBERS, digits),
     privateChats: ["on", "all"].includes(env.PRIVATE_CHATS?.trim() ?? ""),
+    newContacts: env.NEW_CONTACTS?.trim() === "on",
     openPrivate: env.PRIVATE_CHATS?.trim() === "all",
     allowedGroups: list(env.ALLOWED_GROUPS, (s) => s.toLowerCase()),
     anthropicApiKey: env.ANTHROPIC_API_KEY ?? "",

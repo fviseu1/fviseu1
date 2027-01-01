@@ -54,6 +54,7 @@ const agent = new Agent(store, cfg, start);
 let sock: WASocket | null = null;
 let connected = false;
 let connectedAt = 0;
+let lastNewContactAt = 0;
 let bot: BotIds = { pn: cfg.phoneNumber, lid: "" };
 const queues = new Map<string, Promise<void>>(); // uma resposta por vez em cada chat
 let repliesThisHour: number[] = [];
@@ -115,11 +116,13 @@ async function sendToNew(toNumber: string, text: string): Promise<SendResult> {
   const fail = (message: string): SendResult => ({ ok: false, message });
   if (cfg.mode !== "live") return fail("Modo simulação: nada foi enviado.");
   if (!cfg.privateChats) return fail("Envio no privado desligado.");
+  if (!cfg.newContacts && !store.hasInbound(`${toNumber}@s.whatsapp.net`)) return fail("Escrever a contato novo está desligado (NEW_CONTACTS): o WhatsApp remove a Vivi quando ela faz isso.");
   if (hold.locked()) return fail("O WhatsApp pausou os envios no privado por algumas horas. Tente de novo mais tarde.");
   if (!sock || !connected) return fail("WhatsApp desconectado.");
   if (store.outboundToday() >= cfg.maxOutboundPerDay) return fail(`Limite de ${cfg.maxOutboundPerDay} envios em 24h atingido.`);
   const [found] = (await sock.onWhatsApp(toNumber)) ?? [];
   if (!found?.exists) return fail("Esse número não tem WhatsApp.");
+  if (!store.hasInbound(found.jid)) lastNewContactAt = Date.now();
   await sendWithTyping(found.jid, text);
   store.logOutbound(toNumber);
   // A resposta pode chegar só com o id interno (LID), então guarda os dois.
@@ -375,7 +378,8 @@ async function connect(): Promise<void> {
       const code = (lastDisconnect?.error as any)?.output?.statusCode;
       if (code === DisconnectReason.loggedOut) {
         // Caiu com a restrição ativa: a partir do próximo pareamento, nem respostas saem enquanto houver restrição.
-        if (cfg.privateChats && hold.locked() && store.claimJob("hold-replies")) log("caiu durante a restrição: da próxima vez o privado inteiro espera");
+        // A não ser que a causa provável seja um contato novo que ela acabou de procurar.
+        if (cfg.privateChats && hold.locked() && Date.now() - lastNewContactAt > 10 * 60_000 && store.claimJob("hold-replies")) log("caiu durante a restrição: da próxima vez o privado inteiro espera");
         log("A Vivi foi desconectada no celular. Apague a pasta data/auth e pareie de novo.");
         return;
       }
@@ -387,6 +391,23 @@ async function connect(): Promise<void> {
       log("conexão caiu, reconectando em 5s", code ?? "", (lastDisconnect?.error as any)?.message?.slice(0, 120) ?? "");
       await sleep(5000);
       connect().catch((e) => log("erro ao reconectar", e?.message));
+    }
+  });
+
+  // Ao parear de novo, o WhatsApp manda o histórico recente: dele só interessam respostas a pedidos em aberto.
+  sock.ev.on("messaging-history.set", async ({ messages }) => {
+    if (cfg.mode !== "live" || !cfg.privateChats) return;
+    const recent = messages.filter((r) => !r.key?.fromMe && Number(r.messageTimestamp ?? 0) * 1000 > Date.now() - 48 * 3600_000).sort((a, b) => Number(a.messageTimestamp) - Number(b.messageTimestamp));
+    for (const raw of recent) {
+      const m = extractIncoming(raw as any, bot);
+      if (!m || m.isGroup || (!m.text.trim() && !m.media)) continue;
+      const pn = m.senderNumber ? null : await sock?.signalRepository.lidMapping.getPNForLID(m.chatId).catch(() => null);
+      const number = m.senderNumber || (pn ? digits(pn.split("@")[0].split(":")[0]) : "");
+      const task = store.openTaskFor(number, m.senderId ?? "", m.chatId);
+      if (!task || !tasks.onMissedContact(task, m.text.trim() || `[enviou ${m.media} sem texto; você não consegue abrir]`, Number(raw.messageTimestamp) * 1000)) continue;
+      store.noteInbound(m.chatId, number && `${number}@s.whatsapp.net`, task.contact_jid);
+      if (raw.key?.id) seen.add(raw.key.id);
+      log(`pedido #${task.id}: resposta recuperada do histórico`);
     }
   });
 

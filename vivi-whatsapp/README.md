@@ -109,6 +109,10 @@ ficam guardados e saem quando liberar, das 8h à meia-noite, com 3 minutos entre
 (até 24 h) nas próximas. Os grupos seguem normais.
 Se alguém escrever ao contato à mão, pelo celular da Vivi, ela não manda de novo: acompanha a resposta e devolve o resultado a quem pediu.
 
+## Contatos novos (`NEW_CONTACTS`)
+Em 31/12/2026 a Vivi foi removida duas vezes segundos depois de escrever a quem nunca tinha escrito para ela (16:45 e 22:51).
+Por isso ela só procura contato novo com `NEW_CONTACTS=on`. Sem isso, avisa quem pediu que não enviou. Responder continua funcionando.
+
 ## Limites de segurança
 - Grupos fora de `ALLOWED_GROUPS` são ignorados. Privados fora de `ALLOWED_SENDERS` e `PEOPLE` também, a não ser com `PRIVATE_CHATS=all`.
 - No máximo 60 respostas por hora e 20 mensagens por dia para outros números (`MAX_OUTBOUND_PER_DAY`).

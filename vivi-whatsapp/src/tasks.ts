@@ -216,6 +216,10 @@ export class Tasks {
         const t = this.adopt(chatId, input, number, `${number}@s.whatsapp.net`, byHand);
         return `O Felipe já escreveu a esse contato pelo celular da Vivi, então não mandei de novo. Pedido #${t.id} aberto; eu acompanho a resposta.`;
       }
+      if (!cfg.newContacts && !store.hasInbound(`${number}@s.whatsapp.net`)) {
+        log("pedido recusado: contato novo desligado (NEW_CONTACTS)");
+        return "Não enviei e não vai sair sozinho: o WhatsApp desconecta a Vivi quando ela escreve a quem nunca escreveu para ela, então isso está desligado. Diga a quem pediu que o objetivo não foi cumprido por esse motivo, e passe o texto pronto e o número para ele mandar de outro WhatsApp, ou um telefone para ligar.";
+      }
       if (this.d.newLocked?.()) {
         const same = this.deferredFor(number);
         if (same) store.dropDeferred(same.id); // o pedido mais novo para o mesmo contato substitui o anterior
@@ -342,6 +346,13 @@ export class Tasks {
     return t;
   }
 
+  /** Resposta que chegou enquanto a Vivi estava fora e veio no histórico do pareamento. Não repete a que já foi lida. */
+  onMissedContact(t: Task, text: string, at: number): boolean {
+    if (at < t.created_at || this.d.store.recentMessages(this.thread(t), 200).some((m) => m.role === "user" && m.content === text)) return false;
+    this.onContact(t, text);
+    return true;
+  }
+
   /** O Felipe escreveu à mão pelo celular da Vivi, ou o contato apareceu antes: o pedido guardado vira pedido em aberto. */
   onDirect(number: string, jid: string, fromMe: boolean, text: string): void {
     const { store } = this.d;
@@ -363,7 +374,7 @@ export class Tasks {
   private async runDeferred(): Promise<void> {
     const { store } = this.d;
     const next = store.deferred()[0];
-    if (!next || this.d.newLocked?.()) return;
+    if (!next || !this.d.cfg.newContacts || this.d.newLocked?.()) return;
     const hour = Number(new Date(this.now()).toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }));
     // Meia-noite às 8h não; e um contato novo de cada vez, com folga para ver se o WhatsApp voltou a restringir.
     if (hour < 8 || this.now() - this.lastNewAt < NEW_CONTACT_GAP_MS) return;
