@@ -17,10 +17,12 @@ function setup(strict = true) {
 
 test("restrição: guarda, espera o fim, confere de novo e só então trata, uma por ciclo", async () => {
   const s = setup();
+  assert.equal(s.hold.restricted(), false);
   assert.equal(s.hold.locked(), true); // antes da resposta do WhatsApp, espera
   const end = s.clock.t + 6 * 3600_000;
   s.onCheck(() => s.hold.update({ isActive: true, timeEnforcementEnds: new Date(end) }));
   await s.hold.recheck();
+  assert.equal(s.hold.restricted(), true);
   for (const [c, d] of [["ana", "1"], ["ana", "2"], ["bia", "3"]]) assert.equal(s.hold.keep(c, () => d), true);
   s.clock.t = end + MARGIN_MS - 1;
   await s.hold.tick();

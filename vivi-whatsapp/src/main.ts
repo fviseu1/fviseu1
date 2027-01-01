@@ -133,7 +133,7 @@ const sendToNumber = async (toNumber: string, text: string) => (await sendToNew(
 
 const hold = new Hold({
   store, log, connected: () => connected,
-  strict: () => store.jobAt("hold-replies") != null,
+  strict: () => store.jobAt("hold-replies-2") != null,
   check: () => sock!.fetchAccountReachoutTimelock(),
   replay: (data, more) => {
     const raw = unpackMessage(data);
@@ -379,7 +379,7 @@ async function connect(): Promise<void> {
       if (code === DisconnectReason.loggedOut) {
         // Caiu com a restrição ativa: a partir do próximo pareamento, nem respostas saem enquanto houver restrição.
         // A não ser que a causa provável seja um contato novo que ela acabou de procurar.
-        if (cfg.privateChats && hold.locked() && Date.now() - lastNewContactAt > 10 * 60_000 && store.claimJob("hold-replies")) log("caiu durante a restrição: da próxima vez o privado inteiro espera");
+        if (cfg.privateChats && connectedAt && hold.restricted() && Date.now() - lastNewContactAt > 10 * 60_000 && store.claimJob("hold-replies-2")) log("caiu durante a restrição: da próxima vez o privado inteiro espera");
         log("A Vivi foi desconectada no celular. Apague a pasta data/auth e pareie de novo.");
         return;
       }

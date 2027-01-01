@@ -39,6 +39,8 @@ export class Hold {
   private now = () => this.d.now?.() ?? Date.now();
   /** Restrição ativa (ou ainda desconhecida): nada para contato novo. */
   locked = (): boolean => this.until > 0;
+  /** Restrição confirmada pelo WhatsApp, não só ainda desconhecida. */
+  restricted = (): boolean => this.until > 0 && this.until !== Infinity;
   /** Nem respostas podem sair. */
   blocked = (): boolean => this.until === Infinity || (this.locked() && this.d.strict());
 
