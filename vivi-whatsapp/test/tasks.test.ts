@@ -336,9 +336,10 @@ test("dois contatos novos seguidos: o segundo entra na fila e sai 30 minutos dep
   await tasks.onInstinct(CHAT, "PEDIDO PARA VIVI x2");
   assert.equal(store.deferred().length, 1);
   await tasks.tick();
-  assert.equal(store.openTasks().length, 1);
+  assert.equal(sent.filter((s) => s.to === "5573988880002").length, 0);
+  store.updateTask(1, { status: "done" }); // o teste usa o mesmo LID para todo contato
   clock.t += NEW_CONTACT_GAP_MS;
   await tasks.tick();
-  assert.equal(store.openTasks().length, 2);
+  assert.equal(store.openTasks()[0].contact_name, "B");
   assert.equal(sent.filter((s) => s.to === "5573988880002").length, 1);
 });
