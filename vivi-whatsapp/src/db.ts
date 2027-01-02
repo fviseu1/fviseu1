@@ -282,6 +282,10 @@ export class Store {
     return (this.db.prepare("SELECT COUNT(*) AS n FROM outbound WHERE created_at > ?").get(since) as { n: number }).n;
   }
 
+  lastOutboundAt(): number {
+    return (this.db.prepare("SELECT MAX(created_at) AS t FROM outbound").get() as { t: number | null }).t ?? -Infinity;
+  }
+
   addUsage(u: Omit<UsageRow, "created_at">): void {
     this.db.prepare("INSERT INTO usage (kind, model, input, cache_read, cache_write, output, searches, cost_usd, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(u.kind, u.model, u.input, u.cache_read, u.cache_write, u.output, u.searches, u.cost_usd, Date.now());

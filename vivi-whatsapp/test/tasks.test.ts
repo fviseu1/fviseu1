@@ -328,3 +328,17 @@ test("resposta recuperada do histórico entra uma vez, e só se for depois do pe
   assert.equal(tasks.onMissedContact(store.openTasks()[0], "temos 20h", t.created_at + 1), false);
   assert.ok(store.openTasks()[0].last_in_at > 0);
 });
+
+test("dois contatos novos seguidos: o segundo entra na fila e sai 30 minutos depois", async () => {
+  const two: Step = async (r, c) => { await open(r, c); return r.exec("start_task", { to_number: "+5573988880002", contact_name: "B", objective: "mesa", first_message: "Oi" }); };
+  const { store, tasks, clock, sent } = setup([two]);
+  clock.t = Date.parse("2027-01-02T15:00:00Z");
+  await tasks.onInstinct(CHAT, "PEDIDO PARA VIVI x2");
+  assert.equal(store.deferred().length, 1);
+  await tasks.tick();
+  assert.equal(store.openTasks().length, 1);
+  clock.t += NEW_CONTACT_GAP_MS;
+  await tasks.tick();
+  assert.equal(store.openTasks().length, 2);
+  assert.equal(sent.filter((s) => s.to === "5573988880002").length, 1);
+});

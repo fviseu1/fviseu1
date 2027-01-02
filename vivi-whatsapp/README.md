@@ -104,7 +104,7 @@ Authorization: Bearer <SEND_API_TOKEN>
 
 ## Quando o WhatsApp restringe a conta
 Ao conectar, a Vivi consulta se há restrição. Enquanto houver, ela só responde a quem já escreveu para ela; pedidos para contato novo
-ficam guardados e saem quando liberar, das 8h à meia-noite, com 3 minutos entre um e outro.
+ficam guardados e saem quando liberar, das 8h à meia-noite, com 30 minutos entre um e outro.
 `ERRANDS_ID` + `ERRANDS` (JSON) registram pedidos completos pela configuração, uma vez por id. Se ela for removida durante uma restrição, passa a guardar todo o privado
 (até 24 h) nas próximas. Os grupos seguem normais.
 Se alguém escrever ao contato à mão, pelo celular da Vivi, ela não manda de novo: acompanha a resposta e devolve o resultado a quem pediu.
@@ -112,6 +112,7 @@ Se alguém escrever ao contato à mão, pelo celular da Vivi, ela não manda de 
 ## Contatos novos (`NEW_CONTACTS`)
 Em 31/12/2026 a Vivi foi removida duas vezes segundos depois de escrever a quem nunca tinha escrito para ela (16:45 e 22:51).
 Por isso ela só procura contato novo com `NEW_CONTACTS=on`. Sem isso, avisa quem pediu que não enviou. Responder continua funcionando.
+Em 02/01/2027 o Felipe escolheu ligar, sabendo que ela pode cair. Ela espera 30 minutos entre um contato novo e outro.
 
 ## Limites de segurança
 - Grupos fora de `ALLOWED_GROUPS` são ignorados. Privados fora de `ALLOWED_SENDERS` e `PEOPLE` também, a não ser com `PRIVATE_CHATS=all`.

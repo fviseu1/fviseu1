@@ -36,7 +36,7 @@ export const SETTLE_MS = 10_000; // espera a pessoa terminar de escrever várias
 export const MAX_PER_TASK = 15; // mensagens da Vivi a um contato no mesmo pedido
 export const MAX_INSTINCT_REPLIES = 10; // respostas de conversa ao Instinct por hora (resultados não contam)
 const MAX_ATTEMPTS = 3;
-export const NEW_CONTACT_GAP_MS = 3 * 60_000; // entre dois contatos novos que estavam na fila
+export const NEW_CONTACT_GAP_MS = 30 * 60_000; // entre dois contatos novos: em 31/12 a Vivi caiu ao procurar dois em 3 minutos
 const SILENCE = "NADA";
 
 /** Número com DDI. Sem DDI e com cara de Brasil, assume 55. */
@@ -148,6 +148,7 @@ export class Tasks {
   private replies: number[] = [];
   constructor(deps: TaskDeps) {
     this.d = deps;
+    this.lastNewAt = deps.store.lastOutboundAt(); // vale também depois de um reinício
   }
 
   private now = () => this.d.now?.() ?? Date.now();
@@ -220,14 +221,16 @@ export class Tasks {
         log("pedido recusado: contato novo desligado (NEW_CONTACTS)");
         return "Não enviei e não vai sair sozinho: o WhatsApp desconecta a Vivi quando ela escreve a quem nunca escreveu para ela, então isso está desligado. Diga a quem pediu que o objetivo não foi cumprido por esse motivo, e passe o texto pronto e o número para ele mandar de outro WhatsApp, ou um telefone para ligar.";
       }
-      if (this.d.newLocked?.()) {
+      const known = store.hasInbound(`${number}@s.whatsapp.net`);
+      if (this.d.newLocked?.() || (!known && this.now() - this.lastNewAt < NEW_CONTACT_GAP_MS)) {
         const same = this.deferredFor(number);
         if (same) store.dropDeferred(same.id); // o pedido mais novo para o mesmo contato substitui o anterior
         store.defer(chatId, { ...input, day: this.today() });
-        log(`pedido guardado até o WhatsApp liberar contatos novos (${store.deferred().length} na fila)`);
-        return "Ainda não enviei: o WhatsApp pausou contatos novos por algumas horas. O pedido está guardado e sai sozinho quando liberar, entre 8h e meia-noite. Diga isso a quem pediu; não precisa pedir de novo.";
+        log(`pedido de contato novo guardado (${store.deferred().length} na fila)`);
+        return `Ainda não enviei, mas está na fila e sai sozinho${this.d.newLocked?.() ? " quando o WhatsApp liberar contatos novos" : ""}, das 8h à meia-noite, com 30 minutos entre um contato novo e outro. Diga isso a quem pediu; não precisa pedir de novo.`;
       }
       const text = String(input.first_message);
+      if (!known) this.lastNewAt = this.now(); // conta a tentativa, mesmo que falhe
       const sent = await this.d.sendNew(number, text);
       if (!sent.ok) return `Não enviei: ${sent.message}`;
       // O WhatsApp pode corrigir o número (nono dígito) ou devolver só o id interno.
@@ -376,9 +379,8 @@ export class Tasks {
     const next = store.deferred()[0];
     if (!next || !this.d.cfg.newContacts || this.d.newLocked?.()) return;
     const hour = Number(new Date(this.now()).toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }));
-    // Meia-noite às 8h não; e um contato novo de cada vez, com folga para ver se o WhatsApp voltou a restringir.
+    // Meia-noite às 8h não; e um contato novo de cada vez, com folga entre eles.
     if (hour < 8 || this.now() - this.lastNewAt < NEW_CONTACT_GAP_MS) return;
-    this.lastNewAt = this.now();
     store.dropDeferred(next.id); // antes de enviar: nunca manda duas vezes
     const { day, ...input } = JSON.parse(next.input);
     if (day !== this.today()) {
